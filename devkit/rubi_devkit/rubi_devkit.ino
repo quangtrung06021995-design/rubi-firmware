@@ -99,7 +99,7 @@ const int STALL_MIN_COUNTS = 6;
 
 // Do pin: chi bat (true) khi da noi module do ap (S -> GPIO36, - -> GND). Chua noi thi de false,
 // neu khong chan GPIO36 de ho se doc ra so ngau nhien va chuong trinh tuong pin yeu.
-const bool CO_MODULE_DO_PIN = false;     // DAT true KHI DA NOI module do pin (S -> D36). Chua noi ma de true: chan D36 de ho doc ra so ngau nhien, roi vao 4,0-6,2 V thi robot khoa motor ("Pin yeu") va khong nhay/khong lai duoc
+const bool CO_MODULE_DO_PIN = true;      // DAT true KHI DA NOI module do pin (S -> D36). Chua noi ma de true: chan D36 de ho doc ra so ngau nhien, roi vao 4,0-6,2 V thi robot khoa motor ("Pin yeu") va khong nhay/khong lai duoc
 const float TI_LE_CHIA = 5.0f;           // module 30k/7.5k
 const float HE_SO_HIEU_CHINH = 1.000f;   // do pin bang dong ho van nang roi sua so nay
 const int PIN_THAP_MV = 6200;            // duoi muc nay (2S, 3.1 V/cell) -> khong cho motor chay
