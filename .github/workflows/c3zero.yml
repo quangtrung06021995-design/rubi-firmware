@@ -34,7 +34,7 @@ jobs:
           arduino-cli config init --overwrite
           arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32
+          arduino-cli core install esp32:esp32@3.3.12   # pinned: core 4.0.0 is new and untested with these boards
           arduino-cli lib install "Adafruit NeoPixel"
           arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc --export-binaries --output-dir out c3zero/rubi_c3zero
           ls -la out
