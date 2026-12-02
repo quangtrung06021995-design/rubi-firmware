@@ -60,10 +60,12 @@ extern "C" bool bleInUse(void) { return true; }
 
 // ---------------- Chan ----------------
 const int PIN_PWMA = 25, PIN_AIN1 = 26, PIN_AIN2 = 27;
-const int PIN_PWMB = 14, PIN_BIN1 = 32, PIN_BIN2 = 33;
-const int PIN_STBY = 13;
+// DAY THAT (khong doi tu 28/10, motor chay tot): PWMB=D33, BIN1=D13, BIN2=D14, STBY=D23.
+// Ban 27/11 da doi sang D14/D32/D33/D13 theo so do nen STBY khong co tin hieu -> motor khong quay. Tra ve dung day that.
+const int PIN_PWMB = 33, PIN_BIN1 = 13, PIN_BIN2 = 14;
+const int PIN_STBY = 23;
 const int PIN_E1A = 34, PIN_E1B = 35;     // encoder chua noi (CO_ENCODER = false)
-const int PIN_E2A = 39, PIN_E2B = 36;     // (khong dung; D32/D36 da duoc dung cho viec khac)
+const int PIN_E2A = 39, PIN_E2B = 32;     // (khong dung vi CO_ENCODER = false)
 const int PIN_VBAT = 36;
 const int PIN_I2C_SDA = 21, PIN_I2C_SCL = 22;   // ToF truoc
 const int PIN_IR_TRAI = 4, PIN_IR_PHAI = 5, PIN_IR_GIUA = 15;
