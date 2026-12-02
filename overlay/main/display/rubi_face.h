@@ -126,6 +126,38 @@ public:
         lv_obj_add_flag(remote_box_, LV_OBJ_FLAG_HIDDEN);
         RubiRemote::Indicator() = [this](int m) { SetRemoteMode(m); };
         RubiRemote::Start();
+        // "Updating" cover: while any board (this one, the DevKit, the camera) installs new firmware, say which one and
+        // swallow all touches, so nobody uses Rubi half-updated.
+        upd_box_ = lv_obj_create(lv_layer_top());
+        lv_obj_remove_style_all(upd_box_);
+        lv_obj_set_size(upd_box_, LV_PCT(100), LV_PCT(100));
+        lv_obj_align(upd_box_, LV_ALIGN_CENTER, 0, 0);
+        lv_obj_set_style_bg_opa(upd_box_, LV_OPA_90, 0);
+        lv_obj_set_style_bg_color(upd_box_, lv_color_hex(0x102A43), 0);
+        lv_obj_add_flag(upd_box_, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_remove_flag(upd_box_, LV_OBJ_FLAG_SCROLLABLE);
+        upd_lbl_ = MakeLabel(upd_box_, &rubi_vi_font, 0xFFFFFF);
+        lv_label_set_long_mode(upd_lbl_, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(upd_lbl_, LV_PCT(90));
+        lv_obj_set_style_text_align(upd_lbl_, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_center(upd_lbl_);
+        lv_obj_add_flag(upd_box_, LV_OBJ_FLAG_HIDDEN);
+        lv_timer_create(&RubiDisplay::UpdTimerCb, 500, this);
+    }
+
+    static void UpdTimerCb(lv_timer_t* t) { static_cast<RubiDisplay*>(lv_timer_get_user_data(t))->UpdTick(); }
+    void UpdTick() {
+        if (upd_box_ == nullptr || upd_lbl_ == nullptr) return;
+        std::string who = RubiBattery::SelfUpdating().load() ? std::string("screen") : RubiBattery::OtherUpdating();
+        if (who.empty()) {
+            if (!lv_obj_has_flag(upd_box_, LV_OBJ_FLAG_HIDDEN)) lv_obj_add_flag(upd_box_, LV_OBJ_FLAG_HIDDEN);
+            return;
+        }
+        const char* name = who == "screen" ? "bo màn hình" : (who == "dk" ? "bo bánh xe (DevKit)" : (who == "cam" ? "camera" : "một bo mạch"));
+        std::string t = std::string("Đang cập nhật\n") + name + "\n\nĐừng tắt nguồn.\nRubi dùng lại được\nkhi cập nhật xong.";
+        lv_label_set_text(upd_lbl_, t.c_str());
+        lv_obj_remove_flag(upd_box_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(upd_box_);
     }
 
     // 0 = hidden, 1 = parents watching, 2 = parent talking, 3 = parents listening
@@ -946,6 +978,8 @@ private:
     lv_obj_t* bat_label_ = nullptr;
     lv_obj_t* remote_box_ = nullptr;
     lv_obj_t* remote_lbl_ = nullptr;
+    lv_obj_t* upd_box_ = nullptr;
+    lv_obj_t* upd_lbl_ = nullptr;
     lv_obj_t* bat_box_ = nullptr;
     lv_obj_t* bat_seg_[4] = {nullptr, nullptr, nullptr, nullptr};
     lv_obj_t* bat_nub_ = nullptr;

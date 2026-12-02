@@ -1693,16 +1693,17 @@ void githubCapNhat(bool ep) {
     Serial.printf("Ban tren GitHub: %s\n", ver.c_str());
     if (!ep && ver == FW_VERSION) { Serial.println("Da la ban moi nhat. (Go u! de ep nap lai)"); return; }
 
+    Serial2.print("Ndk\n");                  // bao bo man hinh: DevKit dang cap nhat (man hinh hien thong bao, khoa cam ung)
     WiFiClientSecure cl2;
     cl2.setInsecure();
     HTTPClient h2;
     h2.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
     h2.setTimeout(15000);
-    if (!h2.begin(cl2, url)) { Serial.println("Loi: khong mo duoc dia chi file"); return; }
+    if (!h2.begin(cl2, url)) { Serial.println("Loi: khong mo duoc dia chi file"); Serial2.print("N0\n"); return; }
     int code2 = h2.GET();
     int len = h2.getSize();
-    if (code2 != 200 || len <= 0) { Serial.printf("Loi tai file: ma %d, dung luong %d\n", code2, len); h2.end(); return; }
-    if (!Update.begin(len)) { Serial.printf("Loi: khong du cho nap (%s)\n", Update.errorString()); h2.end(); return; }
+    if (code2 != 200 || len <= 0) { Serial.printf("Loi tai file: ma %d, dung luong %d\n", code2, len); h2.end(); Serial2.print("N0\n"); return; }
+    if (!Update.begin(len)) { Serial.printf("Loi: khong du cho nap (%s)\n", Update.errorString()); h2.end(); Serial2.print("N0\n"); return; }
     if (md5.length() == 32) Update.setMD5(md5.c_str());
 
     Serial.printf("Dang tai %d byte...\n", len);
@@ -1720,6 +1721,8 @@ void githubCapNhat(bool ep) {
             if (Update.write(buf, r) != (size_t)r) { Serial.printf("Loi ghi: %s\n", Update.errorString()); loi = true; break; }
             got += r;
             lastData = millis();
+            static uint32_t nTin = 0;
+            if (millis() - nTin >= 1500) { nTin = millis(); Serial2.print("Ndk\n"); }
             int pct = (int)((int64_t)got * 100 / len);
             if (pct / 10 != lastPct / 10) { lastPct = pct; Serial.printf("  %d%%\n", pct); }
         } else {
@@ -1731,6 +1734,7 @@ void githubCapNhat(bool ep) {
     h2.end();
     if (loi || got != len) {
         Update.abort();
+        Serial2.print("N0\n");
         Serial.printf("Cap nhat that bai (nhan %d/%d byte). Ban cu van chay binh thuong.\n", got, len);
         return;
     }
@@ -1854,6 +1858,13 @@ void loop() {
         nhayTick();
     }
     doPin();
+    {   // camera dang cap nhat (no tu bao qua /api/cam): bao bo man hinh de hien thong bao
+        static uint32_t nCam = 0;
+        if (millis() - nCam >= 2000) {
+            nCam = millis();
+            if (g_cam_at != 0 && millis() - g_cam_at < 40000 && g_cam_u) Serial2.print("Ncam\n");
+        }
+    }
     tofTick();
     wifiTick();
     bleTick();

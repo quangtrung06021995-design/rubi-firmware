@@ -73,6 +73,18 @@ public:
         return std::string(b);
     }
 
+    // Another board is updating its firmware (the DevKit tells us): "N<dk|cam>\n" repeated every 1-2 s while it runs,
+    // "N0\n" when it is over. Empty when nothing was heard for 6 s.
+    static std::string OtherUpdating() {
+        if (esp_timer_get_time() / 1000 - UpdAt().load() > 6000) return std::string();
+        char b[8];
+        memcpy(b, UpdBuf(), sizeof(b));
+        b[sizeof(b) - 1] = 0;
+        return std::string(b);
+    }
+    // This (screen) board is updating itself: set by rubi_updating().
+    static std::atomic<bool>& SelfUpdating() { static std::atomic<bool> v{false}; return v; }
+
     static int PinSet() { return PinSetRef().load(); }
     static void PinReplyClear() { PinReplyRef().store(-1); }
     static int PinReply() { return PinReplyRef().load(); }
@@ -84,6 +96,8 @@ private:
     static std::atomic<int64_t>& IpAt() { static std::atomic<int64_t> t{-100000}; return t; }
     static char* IpBuf() { static char b[20] = {0}; return b; }
     static char* SchedBuf() { static char b[96] = {0}; return b; }
+    static std::atomic<int64_t>& UpdAt() { static std::atomic<int64_t> t{-100000}; return t; }
+    static char* UpdBuf() { static char b[8] = {0}; return b; }
     static char* RKeyBuf() { static char b[44] = {0}; return b; }
     static void Loop(std::function<void(int)> cb) {
         uart_config_t c = {};
@@ -117,6 +131,10 @@ private:
                         IpAt().store(now);
                     }
                     if (n >= 1 && n <= 80 && line[0] == 'Z') memcpy(SchedBuf(), line + 1, n);   // includes the terminating 0
+                    if (n >= 2 && n <= 4 && line[0] == 'N') {   // another board is updating ("N0" = finished)
+                        if (n == 2 && line[1] == '0') UpdAt().store(-100000);
+                        else { memcpy(UpdBuf(), line + 1, n); UpdAt().store(now); }   // includes the terminating 0
+                    }
                     if (n == 4 && line[0] == 'R' && line[1] == 'o' && line[2] == 'f' && line[3] == 'f') RKeyBuf()[0] = 0;   // remote link switched off
                     if (n >= 11 && n <= 41 && line[0] == 'R') {
                         bool ok = true;
