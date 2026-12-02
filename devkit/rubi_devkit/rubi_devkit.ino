@@ -53,6 +53,11 @@
 #include <Wire.h>
 #include <VL53L0X.h>   // thu vien Pololu "VL53L0X" (Arduino Library Manager)
 
+// Arduino-ESP32 3.3+ gia phong bo nho Bluetooth ngay luc khoi dong, tru khi co thu vien bao "toi dung BLE".
+// NimBLE-Arduino 1.4.3 ra truoc quy tac nay nen khong bao: neu thieu dong nay, NimBLEDevice::init() dung
+// (esp_bt_controller_init -> 0x103 ESP_ERR_INVALID_STATE) va DevKit khoi dong lai mai, khong len duoc trang web.
+extern "C" bool bleInUse(void) { return true; }
+
 // ---------------- Chan ----------------
 const int PIN_PWMA = 25, PIN_AIN1 = 26, PIN_AIN2 = 27;
 const int PIN_PWMB = 14, PIN_BIN1 = 32, PIN_BIN2 = 33;
