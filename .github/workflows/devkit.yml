@@ -40,6 +40,13 @@ jobs:
           arduino-cli core list | grep -q "esp32:esp32" || exit 1
           # core pinned: 4.0.0 (released Nov 2026) breaks NimBLE-Arduino 1.4.3 (crash in NimBLEDevice::init at boot, DevKit never starts)
           arduino-cli lib install "NimBLE-Arduino@1.4.3" "VL53L0X" 2>&1 | tee -a devkit-build.log
+          # WebServer of the core waits up to 5 s for a silent browser socket (pre-connect) and 5 s for the client to close it,
+          # and serves one client at a time -> drive commands from the web page arrived 5-10 s late. Cut both waits to 0.4 s.
+          WS=$(find "$HOME/.arduino15/packages/esp32/hardware/esp32" -path '*libraries/WebServer/src/WebServer.h' | head -1)
+          echo "WebServer.h: $WS"
+          sed -i -E 's/^(#define HTTP_MAX_DATA_WAIT[[:space:]]+)[0-9]+/\1400/; s/^(#define HTTP_MAX_CLOSE_WAIT[[:space:]]+)[0-9]+/\1400/' "$WS"
+          grep -n "HTTP_MAX_DATA_WAIT\|HTTP_MAX_CLOSE_WAIT" "$WS" | tee -a devkit-build.log
+          grep -q "HTTP_MAX_DATA_WAIT *400" "$WS" && grep -q "HTTP_MAX_CLOSE_WAIT *400" "$WS"
           arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs --output-dir out devkit/rubi_devkit 2>&1 | tee -a devkit-build.log
           ls -la out
 
