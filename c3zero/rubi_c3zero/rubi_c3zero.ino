@@ -35,7 +35,7 @@ const char* FW_VERSION    = "dev";   // GitHub Actions doi thanh 1.0.<so lan bui
 #define N_STRIP    (N_CHEST + N_FL + N_FR)
 
 // Neu mau hien sai (vd. do thanh xanh la) doi NEO_GRB thanh NEO_RGB cho day tuong ung
-Adafruit_NeoPixel ant(N_ANT, PIN_ANT, NEO_GRB + NEO_KHZ800);
+Adafruit_NeoPixel ant(N_ANT, PIN_ANT, NEO_RGB + NEO_KHZ800);   // APA106 nhan mau theo thu tu R-G-B (khac WS2812B la G-R-B), nen dung NEO_RGB
 Adafruit_NeoPixel strip(N_STRIP, PIN_STRIP, NEO_GRB + NEO_KHZ800);
 
 uint8_t g_mask = 0x0F;
