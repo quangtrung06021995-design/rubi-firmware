@@ -100,12 +100,23 @@ void otaWhite() {
 }
 
 void otaCheck() {
-    Serial.println("OTA: noi Wi-Fi...");
+    Serial.printf("OTA: noi Wi-Fi \"%s\" (mat khau %d ky tu)...\n", g_wifiSsid.c_str(), (int)g_wifiPass.length());
+    WiFi.persistent(false);
     WiFi.mode(WIFI_STA);
-    WiFi.begin(g_wifiSsid.c_str(), g_wifiPass.c_str());
-    uint32_t t0 = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) delay(200);
+    WiFi.setAutoReconnect(true);
+    WiFi.setSleep(false);
+    // Nhieu bo C3 mini co ang-ten/nguon yeu: cong suat phat qua cao lam khong noi duoc Wi-Fi -> ha xuong.
+    WiFi.setTxPower(WIFI_POWER_8_5dBm);
+    for (int lan = 1; lan <= 3 && WiFi.status() != WL_CONNECTED; lan++) {
+        WiFi.disconnect(true);
+        delay(300);
+        WiFi.begin(g_wifiSsid.c_str(), g_wifiPass.c_str());
+        uint32_t t0 = millis();
+        while (WiFi.status() != WL_CONNECTED && millis() - t0 < 12000) delay(200);
+        Serial.printf("OTA: lan %d, trang thai Wi-Fi = %d\n", lan, (int)WiFi.status());   // 1 khong thay mang, 4 sai mat khau/tu choi, 6 mat ket noi
+    }
     if (WiFi.status() != WL_CONNECTED) { Serial.println("OTA: khong noi duoc Wi-Fi"); return; }
+    Serial.printf("OTA: da noi Wi-Fi, IP %s\n", WiFi.localIP().toString().c_str());
 
     String body;
     {
