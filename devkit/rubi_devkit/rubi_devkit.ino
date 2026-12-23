@@ -1117,6 +1117,7 @@ void webStatus() {
                "\",\"ssid\":\"" + g_ssid + "\",\"rssi\":" + String(WiFi.RSSI()) + updJson() + phienBanJson() + sdJson() +
                ",\"bat_mv\":" + String((int)g_bat_mv) + tgJson() + toanJson() + ",\"rk\":" + (g_rkey.length() ? "true" : "false") + ",\"rd\":" + (g_laiTuXaCamBienOk ? "50" : "30") + ",\"rko\":" + (g_rkoff ? "true" : "false") +
                ",\"led\":" + String(g_ledMask) + ",\"lc\":" + String(g_ledColor) +
+               ",\"tof\":" + String(g_tof_ok ? (tofConSong() ? g_tof_mm : 9998) : -1) + ",\"irl\":" + String(irThay(0) ? 1 : 0) + ",\"irr\":" + String(irThay(1) ? 1 : 0) + ",\"tgt\":" + String(tofGan() ? 1 : 0) +
                ((g_c3_at != 0 && millis() - g_c3_at < 120000) ? String(",\"c3v\":\"") + g_c3_v + "\"" : String("")) +
                ",\"l\":" + String(A_LA_BANH_TRAI ? g_cmd[0] : g_cmd[1]) +
                ",\"r\":" + String(A_LA_BANH_TRAI ? g_cmd[1] : g_cmd[0]) +

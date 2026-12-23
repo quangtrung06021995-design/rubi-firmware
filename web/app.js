@@ -126,7 +126,7 @@ function render(){
    setCard("cpin","Pin",'<div class="big">'+p+'%</div><div class="bar"><i style="width:'+p+'%"></i></div>'+stat("Điện áp",(mv/1000).toFixed(1).replace(".",",")+" V")+note("Phần trăm là ước lượng theo điện áp của bộ pin 2S."))}
   else setCard("cpin","Pin",note("Chưa đo được điện áp pin."));
   setCard("cnet","Mạng",stat("Wi-Fi",s.ssid||"—")+stat("Tín hiệu",(s.rssi!=null?s.rssi+" dBm":"—"))+stat("Địa chỉ",s.ip||"—"));
-  setCard("csen","Bánh xe",stat("Bánh trái",(s.l!=null?s.l+"%":"—"))+stat("Bánh phải",(s.r!=null?s.r+"%":"—"))+stat("Lỗi motor",s.fault?"Có lỗi":"Không")+note("Cảm biến khoảng cách chưa có số thật."));
+  setCard("csen","Bánh xe",stat("Bánh trái",(s.l!=null?s.l+"%":"—"))+stat("Bánh phải",(s.r!=null?s.r+"%":"—"))+stat("Lỗi motor",s.fault?"Có lỗi":"Không")+stat("Cảm biến trước",(s.tof==null?"—":(s.tof<0?"Không thấy cảm biến":(s.tof>=8000?"Không thấy vật (xa)":(s.tof/10).toFixed(1)+" cm"))))+(s.tgt?note("Vật quá gần phía trước (dưới 10 cm): Rubi KHÔNG cho tiến."):note("Dưới 10 cm: không cho tiến. Từ 10 đến 30 cm: chạy chậm."))+stat("Mắt IR trái / phải",(s.irl?"Thấy":"Không")+" / "+(s.irr?"Thấy":"Không")));
   bindPin()}
  function pill(c,t){return '<span class="pill '+c+'"><b></b>'+t+'</span>'}
  var B=[{n:"Bo màn hình",run:s&&s.dsv?String(s.dsv):"",lat:LAT.ds},{n:"DevKit (bánh xe)",run:ver,lat:LAT.dk},{n:"Camera",run:s&&s.cv?String(s.cv):CVR,lat:LAT.cam},{n:"Bo đèn (C3 Zero)",run:s&&s.c3v?String(s.c3v):"",lat:LAT.c3}];
