@@ -74,9 +74,9 @@ const bool CO_MAT_GIUA = false;           // dat true khi da noi mat IR giua (D1
 
 // ---------------- Cau hinh (sua o day neu can) ----------------
 // Dao chieu neu "tien" ma banh quay lui:
-// TAM THOI (23/12): day D27 -> AIN2 (banh PHAI, nhin tu sau) bi ho nen banh phai khong TIEN duoc, chi LUI duoc (D26).
-// Dao chieu A de "tien" dung day D26 con tot: tien thang, quay trai OK; banh phai se mat chieu lui. Khi da noi lai D27 -> AIN2 thi dat lai true.
-const bool DAO_CHIEU_A = false;
+// 23/12: day D27 -> AIN2 (banh PHAI, nhin tu sau) dang ho: banh phai chi LUI duoc (D26), khong TIEN duoc. Phan mem khong bu duoc,
+// can noi lai day D27 -> AIN2 cua TB6612. (Da thu dao chieu A: lam banh phai quay lui khi tien -> robot xoay tron, nen giu true.)
+const bool DAO_CHIEU_A = true;
 const bool DAO_CHIEU_B = true;
 // Dao dau encoder neu tien ma bo dem giam:
 const bool DAO_ENC_A = false;
