@@ -482,6 +482,7 @@ String g_ssid, g_pass;            // mang dang noi / dang thu
 bool g_ota_started = false;
 uint32_t g_upd_ds_den = 0;   // bo man hinh bao dang cap nhat ("U1"), het han sau 60 s neu khong nhac lai
 bool g_upd_ds = false;
+int g_us_mm[3] = {9999, 9999, 9999}; uint32_t g_us_at = 0;   // 3 sieu am HC-SR04P (trai, giua, phai) do bo C3 Zero bao qua UART1: "S<t>,<g>,<p>"
 String g_c3_v; uint32_t g_c3_at = 0;   // phien ban bo C3 Zero (den LED) bao qua UART1
 String g_ds_v;                  // phien ban dang chay cua bo man hinh ("V3.0.86" qua UART)
 uint32_t g_ds_at = 0;
@@ -1120,6 +1121,7 @@ void webStatus() {
                ",\"bat_mv\":" + String((int)g_bat_mv) + tgJson() + toanJson() + ",\"rk\":" + (g_rkey.length() ? "true" : "false") + ",\"rd\":" + (g_laiTuXaCamBienOk ? "50" : "30") + ",\"rko\":" + (g_rkoff ? "true" : "false") +
                ",\"led\":" + String(g_ledMask) + ",\"lc\":" + String(g_ledColor) +
                ",\"tof\":" + String(g_tof_ok ? (tofConSong() ? g_tof_mm : 9998) : -1) + ",\"irl\":" + String(irThay(0) ? 1 : 0) + ",\"irr\":" + String(irThay(1) ? 1 : 0) + ",\"tgt\":" + String(tofGan() ? 1 : 0) +
+               ",\"us\":" + String((g_us_at != 0 && millis() - g_us_at < 3000) ? 1 : 0) + ",\"usl\":" + String(g_us_mm[0]) + ",\"usm\":" + String(g_us_mm[1]) + ",\"usr\":" + String(g_us_mm[2]) +
                ((g_c3_at != 0 && millis() - g_c3_at < 120000) ? String(",\"c3v\":\"") + g_c3_v + "\"" : String("")) +
                ",\"l\":" + String(A_LA_BANH_TRAI ? g_cmd[0] : g_cmd[1]) +
                ",\"r\":" + String(A_LA_BANH_TRAI ? g_cmd[1] : g_cmd[0]) +
@@ -1889,7 +1891,11 @@ void loop() {
         static String l1;
         char ch = (char)Serial1.read();
         if (ch == '\n' || ch == '\r') {
-            if (l1.length() > 1 && l1[0] == 'V' && l1.length() < 20) { g_c3_v = l1.substring(1); g_c3_at = millis() | 1; }
+            if (l1.length() > 4 && l1[0] == 'S' && l1.length() < 30) {
+                int a, b, c;
+                if (sscanf(l1.c_str() + 1, "%d,%d,%d", &a, &b, &c) == 3) { g_us_mm[0] = a; g_us_mm[1] = b; g_us_mm[2] = c; g_us_at = millis() | 1; }
+            }
+            else if (l1.length() > 1 && l1[0] == 'V' && l1.length() < 20) { g_c3_v = l1.substring(1); g_c3_at = millis() | 1; }
             else if (l1 == "Q" && g_ssid.length() && WiFi.status() == WL_CONNECTED) Serial1.printf("W%s\t%s\n", g_ssid.c_str(), g_pass.c_str());
             l1 = "";
         } else if (l1.length() < 40) l1 += ch;

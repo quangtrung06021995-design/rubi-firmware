@@ -4,6 +4,7 @@
 // Chan:
 //   GPIO8  = DIN den 2 ang-ten APA106 (qua 330 ohm)
 //   GPIO10 = DIN day LED WS2812B (nguc 3 + chan bun trai 6 + chan bun phai 6 = 15 den, noi tiep theo thu tu nay) (qua 330 ohm)
+//   GPIO4  = TRIG chung 3 sieu am HC-SR04P (cap 3V3);  GPIO3 = ECHO TRAI, GPIO1 = ECHO GIUA, GPIO0 = ECHO PHAI
 //   GPIO21 (TX) -> GPIO18 (RX) DevKit,  GPIO20 (RX) <- GPIO19 (TX) DevKit,  UART 115200, muc 3,3 V
 //
 // Lenh tu DevKit (mot dong, ket thuc bang \n), gui lai moi 2 giay:
@@ -12,6 +13,8 @@
 //     mau  : 0 xanh duong, 1 hong, 2 vang, 3 luc, 4 cau vong
 //     kieu : 0 dung yen, 1 nhay cham (dang nghe / di theo)
 // Mat lenh tu DevKit qua 10 giay: giu trang thai cuoi, khong tat den.
+// Sieu am: bo nay do 3 sieu am ~15 lan/giay va bao DevKit moi 0,25 giay:  S<trai>,<giua>,<phai>  (mm; 9999 = khong thay vat / khong co tin hieu).
+// DevKit chi hien thi len trang web de kiem tra (chua dung de chan xe).
 //
 // CAP NHAT QUA MANG (OTA), giong DevKit: khi bat nguon, bo nay gui "Q" xin Wi-Fi; DevKit tra loi "W<ten>\t<mat khau>";
 // bo noi Wi-Fi, doc manifest nhanh ota-c3zero tren GitHub, neu co ban moi thi tu tai, nap, khoi dong lai. Moi lan bat nguon kiem tra mot lan.
@@ -37,6 +40,42 @@ const char* FW_VERSION    = "dev";   // GitHub Actions doi thanh 1.0.<so lan bui
 // Neu mau hien sai (vd. do thanh xanh la) doi NEO_GRB thanh NEO_RGB cho day tuong ung
 Adafruit_NeoPixel ant(N_ANT, PIN_ANT, NEO_RGB + NEO_KHZ800);   // APA106 nhan mau theo thu tu R-G-B (khac WS2812B la G-R-B), nen dung NEO_RGB
 Adafruit_NeoPixel strip(N_STRIP, PIN_STRIP, NEO_GRB + NEO_KHZ800);
+
+// ---------------- Sieu am HC-SR04P x3 (TRIG chung, ECHO rieng) ----------------
+#define PIN_US_TRIG 4
+const uint8_t PIN_US_ECHO[3] = {3, 1, 0};     // trai, giua, phai
+volatile uint32_t g_usRise[3] = {0, 0, 0};
+volatile uint32_t g_usWidth[3] = {0, 0, 0};
+volatile bool     g_usDone[3] = {false, false, false};
+int g_usMm[3] = {9999, 9999, 9999};
+uint32_t g_usTrigAt = 0;
+bool g_usListening = false;
+
+void IRAM_ATTR usIsr(void* arg) {
+    int i = (int)(intptr_t)arg;
+    uint32_t t = micros();
+    if (digitalRead(PIN_US_ECHO[i])) { g_usRise[i] = t; }
+    else if (g_usRise[i] != 0) { g_usWidth[i] = t - g_usRise[i]; g_usRise[i] = 0; g_usDone[i] = true; }
+}
+
+void usTrigger() {
+    for (int i = 0; i < 3; i++) { g_usDone[i] = false; g_usRise[i] = 0; }
+    digitalWrite(PIN_US_TRIG, HIGH);
+    delayMicroseconds(12);
+    digitalWrite(PIN_US_TRIG, LOW);
+    g_usTrigAt = millis();
+    g_usListening = true;
+}
+
+void usCollect() {   // goi sau khi cho ~32 ms ke tu luc phat
+    for (int i = 0; i < 3; i++) {
+        if (g_usDone[i]) {
+            uint32_t w = g_usWidth[i];                 // micro giay; mm = w * 0,1715
+            g_usMm[i] = (w < 150 || w > 25000) ? 9999 : (int)(w * 0.1715f);
+        } else g_usMm[i] = 9999;
+    }
+    g_usListening = false;
+}
 
 uint8_t g_mask = 0x0F;
 uint8_t g_color = 0;
@@ -188,6 +227,8 @@ void handleLine(const String& s) {
 }
 
 void setup() {
+    pinMode(PIN_US_TRIG, OUTPUT); digitalWrite(PIN_US_TRIG, LOW);
+    for (int i = 0; i < 3; i++) { pinMode(PIN_US_ECHO[i], INPUT); attachInterruptArg(PIN_US_ECHO[i], usIsr, (void*)(intptr_t)i, CHANGE); }
     Serial.begin(115200);
     Serial1.begin(115200, SERIAL_8N1, 20, 21);   // RX=20, TX=21
     ant.begin();   ant.setBrightness(BRIGHT);
@@ -201,9 +242,19 @@ void loop() {
         if (ch == '\n' || ch == '\r') { handleLine(g_line); g_line = ""; }
         else if (g_line.length() < 120) g_line += ch;
     }
-    static uint32_t last = 0, verAt = 0, qAt = 0;
+    static uint32_t last = 0, verAt = 0, qAt = 0, usSendAt = 0;
     uint32_t now = millis();
-    if (now - last >= 40) { last = now; render(now); }
+    // Do sieu am: phat xung, nghe ~32 ms (trong luc nghe KHONG ve LED de khoi lam lech thoi gian), roi doc ket qua + ve LED + phat xung tiep.
+    if (g_usListening) {
+        if (now - g_usTrigAt >= 32) {
+            usCollect();
+            render(now); last = now;
+            usTrigger();
+        }
+    } else {
+        usTrigger();
+    }
+    if (now - usSendAt >= 250) { usSendAt = now; Serial1.printf("S%d,%d,%d\n", g_usMm[0], g_usMm[1], g_usMm[2]); }
     if (now - verAt > 5000) { verAt = now; Serial1.printf("V%s\n", FW_VERSION); }
     if (!g_otaDone && !g_gotCreds && now - qAt > 10000) { qAt = now; Serial1.print("Q\n"); }   // xin Wi-Fi tu DevKit
     if (!g_otaDone && g_gotCreds) {
