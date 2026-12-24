@@ -98,7 +98,7 @@ public:
         Map(tx, ty, x1, y1);
         int dy = y0 - y1, dx = x1 - x0;
         if (dx < 0) dx = -dx;
-        if (y0 < 205 || dy < 40 || dx > dy) return false;
+        if (y0 < 165 || dy < 35 || dx > dy) return false;   // start zone widened (was y>=205): in the robot's bezel a finger cannot reach the bottom edge
         ESP_LOGI("RubiTouch", "swipe up %d,%d -> %d,%d (screen %d)", x0, y0, x1, y1, (int)screen_);
         std::lock_guard<std::recursive_mutex> lk(mutex_);
         Close();

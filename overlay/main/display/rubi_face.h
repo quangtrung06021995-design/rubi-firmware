@@ -290,8 +290,8 @@ public:
     }
     static int RowAt(int x, int y, int count) {
         for (int i = 0; i < count && i < kMenuRows; i++) {
-            int y0 = 40 + i * 38;
-            if (x >= 8 && x < 312 && y >= y0 && y < y0 + 36) return i;
+            int y0 = 40 + i * 36;
+            if (x >= 8 && x < 312 && y >= y0 && y < y0 + 34) return i;
         }
         return -1;
     }
@@ -688,8 +688,8 @@ private:
         menu_title_ = MakeLabel(menu_, font, 0xD81B60);
         lv_obj_align(menu_title_, LV_ALIGN_TOP_MID, 0, 10);
         for (int i = 0; i < kMenuRows; i++) {
-            menu_row_[i] = MakeRect(menu_, 304, 36, 0xE6F0FF, 8);
-            lv_obj_set_pos(menu_row_[i], 8, 40 + i * 38);
+            menu_row_[i] = MakeRect(menu_, 304, 34, 0xE6F0FF, 8);
+            lv_obj_set_pos(menu_row_[i], 8, 40 + i * 36);
             menu_text_[i] = MakeLabel(menu_row_[i], font, 0x1E2A3A);
             lv_label_set_long_mode(menu_text_[i], LV_LABEL_LONG_SCROLL_CIRCULAR);
             lv_obj_set_width(menu_text_[i], 262);
@@ -714,7 +714,7 @@ private:
         lv_obj_set_style_border_width(home_bar_, 1, 0);
         lv_obj_set_style_border_color(home_bar_, lv_color_white(), 0);
         lv_obj_set_style_border_opa(home_bar_, LV_OPA_60, 0);
-        lv_obj_set_pos(home_bar_, 112, 231);
+        lv_obj_set_pos(home_bar_, 112, 222);   // raised from 231: with the screen in the robot's bezel a finger cannot reach the very bottom edge
         lv_obj_remove_flag(home_bar_, LV_OBJ_FLAG_CLICKABLE);
         menu_msg_ = MakeLabel(menu_, font, 0x1E2A3A);
         lv_obj_set_width(menu_msg_, 280);
