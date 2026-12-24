@@ -482,6 +482,7 @@ String g_ssid, g_pass;            // mang dang noi / dang thu
 bool g_ota_started = false;
 uint32_t g_upd_ds_den = 0;   // bo man hinh bao dang cap nhat ("U1"), het han sau 60 s neu khong nhac lai
 bool g_upd_ds = false;
+uint32_t g_loopMax = 0, g_loopMaxPrev = 0, g_loopWinAt = 0;   // do tre vong lap (xem loop())
 int g_us_mm[3] = {9999, 9999, 9999}; uint32_t g_us_at = 0;   // 3 sieu am HC-SR04P (trai, giua, phai) do bo C3 Zero bao qua UART1: "S<t>,<g>,<p>"
 String g_c3_v; uint32_t g_c3_at = 0;   // phien ban bo C3 Zero (den LED) bao qua UART1
 String g_ds_v;                  // phien ban dang chay cua bo man hinh ("V3.0.86" qua UART)
@@ -1121,7 +1122,7 @@ void webStatus() {
                ",\"bat_mv\":" + String((int)g_bat_mv) + tgJson() + toanJson() + ",\"rk\":" + (g_rkey.length() ? "true" : "false") + ",\"rd\":" + (g_laiTuXaCamBienOk ? "50" : "30") + ",\"rko\":" + (g_rkoff ? "true" : "false") +
                ",\"led\":" + String(g_ledMask) + ",\"lc\":" + String(g_ledColor) +
                ",\"tof\":" + String(g_tof_ok ? (tofConSong() ? g_tof_mm : 9998) : -1) + ",\"irl\":" + String(irThay(0) ? 1 : 0) + ",\"irr\":" + String(irThay(1) ? 1 : 0) + ",\"tgt\":" + String(tofGan() ? 1 : 0) +
-               ",\"us\":" + String((g_us_at != 0 && millis() - g_us_at < 3000) ? 1 : 0) + ",\"usl\":" + String(g_us_mm[0]) + ",\"usm\":" + String(g_us_mm[1]) + ",\"usr\":" + String(g_us_mm[2]) +
+               ",\"lmax\":" + String((unsigned)(g_loopMax > g_loopMaxPrev ? g_loopMax : g_loopMaxPrev)) + ",\"us\":" + String((g_us_at != 0 && millis() - g_us_at < 3000) ? 1 : 0) + ",\"usl\":" + String(g_us_mm[0]) + ",\"usm\":" + String(g_us_mm[1]) + ",\"usr\":" + String(g_us_mm[2]) +
                ((g_c3_at != 0 && millis() - g_c3_at < 120000) ? String(",\"c3v\":\"") + g_c3_v + "\"" : String("")) +
                ",\"l\":" + String(A_LA_BANH_TRAI ? g_cmd[0] : g_cmd[1]) +
                ",\"r\":" + String(A_LA_BANH_TRAI ? g_cmd[1] : g_cmd[0]) +
@@ -1578,11 +1579,8 @@ void bleBatDau() {
     Serial.println("Bluetooth san sang (dong ho ket noi: ten 'Rubi')");
 }
 
-void bleGioTick(uint32_t now) {   // dong bo gio qua Internet khi co Wi-Fi: NTP + mui gio theo vi tri mang
-    if (WiFi.status() != WL_CONNECTED) return;
-    if (!g_timeCfg) { configTime(0, 0, "pool.ntp.org", "time.google.com"); g_timeCfg = true; }
-    if ((int32_t)(now - g_tzNext) < 0) return;
-    if (g_target[0] != 0 || g_target[1] != 0 || g_nhay) { g_tzNext = now + 5000; return; }   // dang chay thi de sau
+static volatile bool g_tzBusy = false;
+static void tzTask(void*) {
     bool ok = false;
     {
         WiFiClientSecure cl;
@@ -1600,7 +1598,21 @@ void bleGioTick(uint32_t now) {   // dong bo gio qua Internet khi co Wi-Fi: NTP 
             http.end();
         }
     }
-    g_tzNext = now + (ok ? 3600000UL : 120000UL);
+    g_tzNext = millis() + (ok ? 3600000UL : 120000UL);
+    g_tzBusy = false;
+    vTaskDelete(nullptr);
+}
+
+void bleGioTick(uint32_t now) {   // dong bo gio qua Internet khi co Wi-Fi: NTP + mui gio theo vi tri mang
+    if (WiFi.status() != WL_CONNECTED) return;
+    if (!g_timeCfg) { configTime(0, 0, "pool.ntp.org", "time.google.com"); g_timeCfg = true; }
+    if ((int32_t)(now - g_tzNext) < 0) return;
+    if (g_target[0] != 0 || g_target[1] != 0 || g_nhay) { g_tzNext = now + 5000; return; }   // dang chay thi de sau
+    if (g_tzBusy) return;
+    g_tzBusy = true;
+    g_tzNext = now + 120000UL;     // tam thoi; task se dat lai theo ket qua
+    // Chay trong task rieng: truoc day goi thang trong loop(), khi mang cham no chan ca vong lap toi 8 giay -> lenh lai bi tre.
+    if (xTaskCreate(tzTask, "tzsync", 8192, nullptr, 1, nullptr) != pdPASS) g_tzBusy = false;
 }
 
 void bleTick() {
@@ -1857,6 +1869,12 @@ void loop() {
     static uint32_t last10 = 0;
     static String line, line2;
     uint32_t now = millis();
+    {   // do do tre lon nhat cua vong lap (ms) trong ~30-60 giay qua: > 300 ms nghia la co viec nao do chan bo, lenh lai se bi tre
+        static uint32_t prev = 0;
+        if (prev) { uint32_t d = now - prev; if (d > g_loopMax) g_loopMax = d; }
+        prev = now;
+        if (now - g_loopWinAt > 30000) { g_loopWinAt = now; g_loopMaxPrev = g_loopMax; g_loopMax = 0; }
+    }
     if (now - last10 >= 10) {
         last10 += 10;
         if (now - last10 > 100) last10 = now;
