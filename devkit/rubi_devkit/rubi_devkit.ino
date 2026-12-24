@@ -199,9 +199,9 @@ void dungHet() {
 
 // ---------------- ToF truoc (VL53L0X) ----------------
 // Khoang cach vat phia truoc, mm. 8000 tro len = khong thay gi trong tam (xa hon ~1,2 m).
-const int TOF_DUNG_MM = 100;          // < 10 cm: khong cho tien
-const int TOF_CHAM_MM = 300;          // 10-30 cm: chi cho chay cham
-const int TOF_CHAM_PCT = 35;          // % toi da trong vung cham
+const int TOF_DUNG_MM = 50;           // < 5 cm: khong cho tien (truoc day 10 cm, qua nhay khi lai trong nha)
+const int TOF_CHAM_MM = 120;          // 5-12 cm: chi cho chay cham (truoc day 10-30 cm)
+const int TOF_CHAM_PCT = 45;          // % toi da trong vung cham
 const int TOF_KHONG_HOP_LE = 8000;    // >= so nay (hoac qua han) = khong co vat
 static inline uint32_t dauGio() { uint32_t m = millis(); return m ? m : 1; }   // millis() khac 0 (0 = chua co), khong lech len truoc millis()
 VL53L0X g_tof;
@@ -241,7 +241,7 @@ void tofTick() {   // goi moi vong loop, khong chan
 }
 
 bool tofConSong() { return g_tof_ok && g_tof_at != 0 && (millis() - g_tof_at) < 600; }
-bool tofGan()  { return tofConSong() && g_tof_gan_dem >= 2; }                       // < 10 cm (2 lan lien tiep)
+bool tofGan()  { return tofConSong() && g_tof_gan_dem >= 2; }                       // < TOF_DUNG_MM (2 lan lien tiep)
 bool tofCham() { return tofConSong() && g_tof_mm >= TOF_DUNG_MM && g_tof_mm < TOF_CHAM_MM; }
 
 // ---------------- 3 mat IR truoc (VS1838B) nhan ma cua dong ho ----------------
