@@ -108,6 +108,7 @@ const int PIN_THAP_MV = 6200;            // duoi muc nay (2S, 3.1 V/cell) -> kho
 const int PIN_YEU_PCT = 30;              // pin duoi muc nay -> chay cham lai (do sut ap khi motor khoi dong)
 const int PIN_YEU_THOAT_PCT = 40;        // chi tro lai toc do thuong khi pin (luc motor dung) len tren muc nay
 const int GIOI_HAN_PIN_YEU = 60;         // % toc do toi da khi pin yeu
+const int SLEW_NHAC = 6;                 // tang/giam toc khi nhay theo nhac (0 -> 55% mat ~90 ms)
 const int SLEW_PIN_YEU = 1;              // tang toc cham hon khi pin yeu (SLEW_STEP binh thuong)
 const uint32_t LENH_TOI_DA_MS = 5000;
 
@@ -151,6 +152,7 @@ int32_t g_stall_cnt[2] = {0, 0};
 uint32_t g_cmd_deadline = 0; // het gio thi tu dung (0 = khong dung gio)
 extern String g_pin;   // dinh nghia o duoi (PIN dieu khien)
 bool g_nhay = false;   // dang nhay (lenh "D" tu man hinh); lenh lai xe bat ky se huy
+bool g_nhay_nhac = false;   // g_nhay dang chay kieu "mot cu nhun theo mot nhip nhac" (khong phai vong nhay co san)
 bool g_pin_thap = false;
 bool g_pin_yeu = false;      // pin duoi PIN_YEU_PCT: chay cham
 
@@ -316,6 +318,7 @@ void capNhatMotor() {
     for (int ch = 0; ch < 2; ch++) {
         int t = g_fault[ch] ? 0 : tg[ch];
         int buoc = g_pin_yeu ? SLEW_PIN_YEU : SLEW_STEP;
+        if (g_nhay && g_nhay_nhac && !g_pin_yeu) buoc = SLEW_NHAC;   // cu nhun theo nhip phai gon va nhanh
         if (g_cmd[ch] < t) g_cmd[ch] = min(g_cmd[ch] + buoc, t);
         else if (g_cmd[ch] > t) g_cmd[ch] = max(g_cmd[ch] - buoc, t);
         xuatMotor(ch, g_cmd[ch]);
@@ -757,7 +760,7 @@ void nhayDatBuoc(int i) {
 void nhayBat() {
     if (g_pin_thap) { Serial.println("! Pin yeu, khong nhay"); return; }
     for (int ch = 0; ch < 2; ch++) g_fault[ch] = false;
-    g_nhay = true; g_nhay_buoc = 0; g_nhay_vong = 0;
+    g_nhay = true; g_nhay_nhac = false; g_nhay_buoc = 0; g_nhay_vong = 0;
     nhayDatBuoc(0);
     Serial.println("Bat dau nhay");
 }
@@ -765,12 +768,60 @@ void nhayTick() {   // goi moi 10 ms
     if (!g_nhay) return;
     if (g_fault[0] || g_fault[1]) { dungHet(); Serial.println("Nhay dung: motor ket"); return; }
     if (g_pin_thap) { dungHet(); Serial.println("Nhay dung: pin yeu"); return; }
+    if (g_nhay_nhac) {   // mot cu nhun theo nhip: het gio thi dung, cho nhip sau
+        if ((int32_t)(millis() - g_nhay_den) >= 0) { g_target[0] = g_target[1] = 0; g_cmd_deadline = 0; g_nhay = false; g_nhay_nhac = false; }
+        return;
+    }
     if ((int32_t)(millis() - g_nhay_den) < 0) return;
     if (++g_nhay_buoc >= NHAY_SO_BUOC) {
         g_nhay_buoc = 0;
         if (++g_nhay_vong >= NHAY_SO_VONG) { dungHet(); Serial.println("Nhay xong"); return; }
     }
     nhayDatBuoc(g_nhay_buoc);
+}
+
+// ---------------- Nhay theo nhac ----------------
+// Bo man hinh do nhip cua bai nhac trong the nho va gui "B" moi nhip. Neu da bat "Nhay theo nhac" (nut tren trang dieu khien),
+// moi nhip Rubi xoay tai cho mot cu ngan (4 nhip lac trai-phai, roi 2 nhip xoay trai, 2 nhip xoay phai). Chi XOAY TAI CHO nen
+// khong roi khoi ban. Het nhac / het nhip thi tu dung yen; lenh lai xe, nut Dung, pin yeu deu huy ngay.
+bool g_nhacNhay = false;           // bat/tat (luu trong bo nho, giu qua lan khoi dong lai)
+uint32_t g_nhac_cuoi = 0;          // luc nhan nhip cuoi (dung de biet nhac dang phat va tinh khoang nhip)
+int g_nhac_dem = 0;
+const int NHAC_TOC_DO = 55;        // % luc xoay (motor can >= ~22% moi quay)
+
+void nhacNhayNap() {
+    g_pref.begin("rubimus", true);
+    g_nhacNhay = g_pref.getBool("nn", false);
+    g_pref.end();
+}
+void nhacNhayDat(bool on) {
+    g_nhacNhay = on;
+    g_pref.begin("rubimus", false);
+    g_pref.putBool("nn", on);
+    g_pref.end();
+    if (!on && g_nhay && g_nhay_nhac) dungHet();
+}
+bool nhacDangPhat() { return g_nhac_cuoi != 0 && millis() - g_nhac_cuoi < 3000; }
+
+void nhacNhip() {   // nhan "B" tu bo man hinh
+    uint32_t now = millis();
+    uint32_t gap = g_nhac_cuoi ? now - g_nhac_cuoi : 0;
+    g_nhac_cuoi = now | 1;
+    if (!g_nhacNhay || g_pin_thap || g_upd_ds) return;
+    bool dangNhacNhay = g_nhay && g_nhay_nhac;
+    if (g_nhay && !g_nhay_nhac) return;                    // dang chay vong nhay "Nhay mua"
+    if (g_cmd_deadline != 0 && !dangNhacNhay) return;      // co nguoi dang lai: khong gianh quyen
+    if (g_fault[0] || g_fault[1]) return;
+    if (gap == 0 || gap > 2500) g_nhac_dem = 0;            // bai moi / vua im lang: bat dau lai dieu nhay
+    int n = g_nhac_dem++ % 8;
+    uint32_t dur = gap ? constrain((int)(gap * 55 / 100), 120, 260) : 200;   // cu nhun dai ~55% khoang nhip
+    int dir = (n < 4) ? ((n & 1) ? -1 : 1) : (n < 6 ? 1 : -1);
+    g_nhay = true; g_nhay_nhac = true;
+    int l = dir * NHAC_TOC_DO, r = -dir * NHAC_TOC_DO;
+    datToc(0, A_LA_BANH_TRAI ? l : r);
+    datToc(1, A_LA_BANH_TRAI ? r : l);
+    g_nhay_den = now + dur;
+    g_cmd_deadline = now + dur + 600;                      // neu vong lap ket thi motor van tu dung
 }
 
 // ---------------- Di theo be (mat IR + ToF truoc) ----------------
@@ -1080,6 +1131,16 @@ void webDance() {   // /api/dance[?t=<ma>] : spin on the spot for ~28 s, /api/st
     webJson("{\"ok\":true}");
 }
 
+void webNhacNhay() {   // /api/musicdance?on=1|0 : bat/tat "Nhay theo nhac"
+    if (!webAuth()) { webTuChoi(); return; }
+    if (g_web.hasArg("on")) {
+        bool on = g_web.arg("on") == "1";
+        if (on && g_pin_thap) { webJson("{\"ok\":false,\"err\":\"pin\"}"); return; }
+        nhacNhayDat(on);
+    }
+    webJson(String("{\"ok\":true,\"nn\":") + (g_nhacNhay ? "1" : "0") + "}");
+}
+
 String updJson() {
     if (g_upd_ds && (int32_t)(g_upd_ds_den - millis()) <= 0) g_upd_ds = false;
     bool camMoi = g_cam_at != 0 && millis() - g_cam_at < 40000;
@@ -1122,7 +1183,7 @@ void webStatus() {
                ",\"bat_mv\":" + String((int)g_bat_mv) + tgJson() + toanJson() + ",\"rk\":" + (g_rkey.length() ? "true" : "false") + ",\"rd\":" + (g_laiTuXaCamBienOk ? "50" : "30") + ",\"rko\":" + (g_rkoff ? "true" : "false") +
                ",\"led\":" + String(g_ledMask) + ",\"lc\":" + String(g_ledColor) +
                ",\"tof\":" + String(g_tof_ok ? (tofConSong() ? g_tof_mm : 9998) : -1) + ",\"irl\":" + String(irThay(0) ? 1 : 0) + ",\"irr\":" + String(irThay(1) ? 1 : 0) + ",\"tgt\":" + String(tofGan() ? 1 : 0) +
-               ",\"lmax\":" + String((unsigned)(g_loopMax > g_loopMaxPrev ? g_loopMax : g_loopMaxPrev)) + ",\"us\":" + String((g_us_at != 0 && millis() - g_us_at < 3000) ? 1 : 0) + ",\"usl\":" + String(g_us_mm[0]) + ",\"usm\":" + String(g_us_mm[1]) + ",\"usr\":" + String(g_us_mm[2]) +
+               ",\"nn\":" + String(g_nhacNhay ? 1 : 0) + ",\"nb\":" + String(nhacDangPhat() ? 1 : 0) + ",\"lmax\":" + String((unsigned)(g_loopMax > g_loopMaxPrev ? g_loopMax : g_loopMaxPrev)) + ",\"us\":" + String((g_us_at != 0 && millis() - g_us_at < 3000) ? 1 : 0) + ",\"usl\":" + String(g_us_mm[0]) + ",\"usm\":" + String(g_us_mm[1]) + ",\"usr\":" + String(g_us_mm[2]) +
                ((g_c3_at != 0 && millis() - g_c3_at < 120000) ? String(",\"c3v\":\"") + g_c3_v + "\"" : String("")) +
                ",\"l\":" + String(A_LA_BANH_TRAI ? g_cmd[0] : g_cmd[1]) +
                ",\"r\":" + String(A_LA_BANH_TRAI ? g_cmd[1] : g_cmd[0]) +
@@ -1641,6 +1702,7 @@ void webBatDau() {
     g_web.on("/api/drive", HTTP_GET, webDrive);
     g_web.on("/api/stop", HTTP_GET, webStop);
     g_web.on("/api/dance", HTTP_GET, webDance);
+    g_web.on("/api/musicdance", HTTP_GET, webNhacNhay);
     g_web.on("/api/truyen", HTTP_GET, webTruyen);
     g_web.on("/api/nhac", HTTP_GET, webNhac);
     g_web.on("/api/cam", HTTP_GET, webCam);
@@ -1855,6 +1917,7 @@ void setup() {
     WiFi.setSleep(false);           // OTA on dinh hon khi khong ngu Wi-Fi
     WiFi.setAutoReconnect(true);
     pinNap();
+    nhacNhayNap();
     wifiNapDS();
     wifiKetNoi();
     bleBatDau();
@@ -1955,6 +2018,7 @@ void loop() {
                 if (sscanf(line2.c_str() + 1, "%d,%d", &gl, &gr) == 2) lenhLaiTuXa(gl, gr);
             }
             else if (line2.length() > 6 && line2[0] == 'K' && line2[1] >= '0' && line2[1] <= '3' && line2[2] == '\t') toanKetQua(line2);   // ket qua mot luot hoc toan
+            else if (line2 == "B") nhacNhip();      // mot nhip cua bai nhac dang phat (bo man hinh do)
             else if (line2 == "D") nhayBat();       // nhay mua (chi xoay tai cho)
             else if (line2 == "X") dungHet();       // dung (huy nhay)
             else if ((line2.length() > 1 && line2[0] == 'w') || line2 == "u") {

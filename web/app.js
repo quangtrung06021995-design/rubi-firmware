@@ -22,6 +22,9 @@ function drive(l,r){var was=pl||pr;pl=l;pr=r;if(!LIVE)return;
  if(!pingT)pingT=setInterval(function(){api("/api/drive?l="+pl+"&r="+pr).catch(function(){})},150)}
 function stopAll(){pl=pr=0;clearInterval(pingT);pingT=null;if(LIVE)api("/api/stop").catch(function(){toast("Không gọi được Rubi")})}
 function pulse(l,r,ms){drive(l,r);setTimeout(stopAll,ms)}
+function mdBtn(){return document.querySelector('#game .act[data-g="Nhảy theo nhạc"]')}
+function mdOff(){if(LIVE)api("/api/musicdance?on=0").catch(function(){});var b=mdBtn();if(b)b.classList.remove("on")}
+function mdSync(){var b=mdBtn();if(b&&ST&&ST.nn!=null)b.classList.toggle("on",!!ST.nn)}
 function show(){var h=(location.hash||"#trang-chu").slice(1);if(views.indexOf(h)<0)h="trang-chu";
  views.forEach(function(v){$("v-"+v).classList.toggle("on",v===h)});
  document.querySelectorAll(".drawer a").forEach(function(a){a.classList.toggle("on",a.dataset.v===h)});
@@ -31,8 +34,8 @@ addEventListener("hashchange",show);show();
 if(LIVE){if($("pinok"))$("pinok").onclick=tryPin;if($("pinin"))$("pinin").onkeydown=function(e){if(e.key==="Enter")tryPin()};
  api("/api/status").then(function(j){if(j.pin&&!j.auth)askPin();else toast("Đã nối Rubi · bản "+j.ver)}).catch(function(){toast("Chưa nối được Rubi")})}
 $("burger").onclick=function(){document.body.classList.toggle("open")};$("scrim").onclick=function(){document.body.classList.remove("open")};
-$("stop2").onclick=function(){stopAll();$("drv").textContent="Đứng yên";toast("Đã gửi lệnh dừng"+M)};
-$("estop").onclick=function(){stopAll();$("drv").textContent="Đứng yên";toast("Đã gửi lệnh dừng"+M)};
+$("stop2").onclick=function(){stopAll();mdOff();$("drv").textContent="Đứng yên";toast("Đã gửi lệnh dừng"+M)};
+$("estop").onclick=function(){stopAll();mdOff();$("drv").textContent="Đứng yên";toast("Đã gửi lệnh dừng"+M)};
 document.querySelectorAll(".pad button").forEach(function(b){b.onclick=function(){$("drv").textContent=b.dataset.m==="Dừng"?"Đứng yên":"Đang: "+b.dataset.m+" (mẫu)"}});
 $("spd").oninput=function(){$("spv").textContent=this.value};$("br").oninput=function(){$("brv").textContent=this.value};
 document.querySelectorAll("#leds button").forEach(function(b,i){b.onclick=function(){document.querySelectorAll("#leds button").forEach(function(x){x.classList.remove("on")});b.classList.add("on");if(LIVE){api("/api/led?c="+i).then(function(j){toast(j&&j.ok?"Đã đổi màu đèn":"Không đổi được màu đèn")}).catch(function(){toast("Không gọi được Rubi")})}else toast("Đổi màu đèn (mẫu)")}});
@@ -43,14 +46,20 @@ function ledSync(){if(!ST||ST.led==null)return;for(var k in LB)$(k).checked=!!(S
 document.querySelectorAll("#game .act").forEach(function(b){b.onclick=function(){
  if(LIVE){
   if(b.dataset.g==="Đi ngủ"){lenh("sleep");return}
+  if(b.dataset.g==="Nhảy theo nhạc"){var want=!b.classList.contains("on");
+   api("/api/musicdance?on="+(want?1:0)).then(function(j){
+    if(j&&j.ok){b.classList.toggle("on",!!j.nn);$("gst").textContent=j.nn?"Rubi sẽ nhảy theo nhạc (xoay tại chỗ) khi phát nhạc từ thẻ nhớ. Bấm lại hoặc bấm Dừng để tắt. Nhớ để robot ở chỗ rộng.":"Đã tắt nhảy theo nhạc.";toast(j.nn?"Đã bật nhảy theo nhạc":"Đã tắt nhảy theo nhạc")}
+    else if(j&&j.err==="pin")toast("Pin yếu, Rubi không nhảy được");
+   }).catch(function(){toast("Không gọi được Rubi")});
+   return}
   if(b.dataset.g!=="Nhảy múa"){toast("Trò này chưa có trên Rubi");return}
   api("/api/dance").then(function(j){
-   if(j&&j.ok){document.querySelectorAll("#game .act").forEach(function(x){x.classList.remove("on")});b.classList.add("on");$("gst").textContent="Rubi đang nhảy múa (xoay tại chỗ) cho đến khi bạn bấm Dừng lại, tối đa 10 phút. Nhớ để robot ở chỗ rộng.";toast("Rubi đang nhảy múa")}
+   if(j&&j.ok){document.querySelectorAll("#game .act:not([data-g=\"Nhảy theo nhạc\"])").forEach(function(x){x.classList.remove("on")});b.classList.add("on");$("gst").textContent="Rubi đang nhảy múa (xoay tại chỗ) cho đến khi bạn bấm Dừng lại, tối đa 10 phút. Nhớ để robot ở chỗ rộng.";toast("Rubi đang nhảy múa")}
    else if(j&&j.err==="pin")toast("Pin yếu, Rubi không nhảy được");
   }).catch(function(){toast("Không gọi được Rubi")});
   return}
  document.querySelectorAll("#game .act").forEach(function(x){x.classList.remove("on")});b.classList.add("on");$("gst").textContent="Đang chơi: "+b.dataset.g+" (mẫu)";$("state").textContent=b.dataset.g}});
-if($("gstop"))$("gstop").onclick=function(){stopAll();if(LIVE)api("/api/lenh?c=huy").catch(function(){});document.querySelectorAll("#game .act").forEach(function(x){x.classList.remove("on")});$("gst").textContent="Đã dừng.";toast("Đã gửi lệnh dừng"+M)};
+if($("gstop"))$("gstop").onclick=function(){stopAll();mdOff();if(LIVE)api("/api/lenh?c=huy").catch(function(){});document.querySelectorAll("#game .act").forEach(function(x){x.classList.remove("on")});$("gst").textContent="Đã dừng. Nhảy theo nhạc cũng đã tắt.";toast("Đã gửi lệnh dừng"+M)};
 var LC={"l-chest":3,"l-fl":6,"l-fr":6,"l-ant":2};
 function est(){var n=0;for(var k in LC)if($(k).checked)n+=LC[k];var ma=Math.round(n*60*($("br").value/100));$("est").textContent="Đang bật "+n+"/17 đèn, khoảng "+ma+" mA"+M+".";}
 document.querySelectorAll("[data-l]").forEach(function(c){c.onchange=function(){est();ledSend(c.checked?"Đã bật cụm đèn":"Đã tắt cụm đèn")}});
@@ -126,7 +135,7 @@ function render(){
    setCard("cpin","Pin",'<div class="big">'+p+'%</div><div class="bar"><i style="width:'+p+'%"></i></div>'+stat("Điện áp",(mv/1000).toFixed(1).replace(".",",")+" V")+note("Phần trăm là ước lượng theo điện áp của bộ pin 2S."))}
   else setCard("cpin","Pin",note("Chưa đo được điện áp pin."));
   setCard("cnet","Mạng",stat("Wi-Fi",s.ssid||"—")+stat("Tín hiệu",(s.rssi!=null?s.rssi+" dBm":"—"))+stat("Địa chỉ",s.ip||"—"));
-  setCard("csen","Bánh xe",stat("Bánh trái",(s.l!=null?s.l+"%":"—"))+stat("Bánh phải",(s.r!=null?s.r+"%":"—"))+stat("Lỗi motor",s.fault?"Có lỗi":"Không")+stat("Cảm biến trước",(s.tof==null?"—":(s.tof<0?"Không thấy cảm biến":(s.tof>=8000?"Không thấy vật (xa)":(s.tof/10).toFixed(1)+" cm"))))+(s.tgt?note("Vật quá gần phía trước (dưới 5 cm): Rubi KHÔNG cho tiến."):note("Dưới 5 cm: không cho tiến. Từ 5 đến 12 cm: chạy chậm."))+stat("Mắt IR trái / phải",(s.irl?"Thấy":"Không")+" / "+(s.irr?"Thấy":"Không"))+stat("Siêu âm trái / giữa / phải",!s.us?"Chưa nhận số từ bo đèn":[s.usl,s.usm,s.usr].map(function(v){return v>=9999?"—":(v/10).toFixed(0)+" cm"}).join(" / "))+stat("Độ trễ lớn nhất của bo bánh xe",s.lmax==null?"—":s.lmax+" ms")+note("Độ trễ dưới 150 ms là tốt. Trên 500 ms: bo bị chặn một lúc nên lệnh lái đến chậm.")+note("Siêu âm: đưa tay trước từng mắt (cách 10–30 cm), số phải đổi theo. \"—\" là không thấy vật."));
+  setCard("csen","Bánh xe",stat("Bánh trái",(s.l!=null?s.l+"%":"—"))+stat("Bánh phải",(s.r!=null?s.r+"%":"—"))+stat("Lỗi motor",s.fault?"Có lỗi":"Không")+stat("Cảm biến trước",(s.tof==null?"—":(s.tof<0?"Không thấy cảm biến":(s.tof>=8000?"Không thấy vật (xa)":(s.tof/10).toFixed(1)+" cm"))))+(s.tgt?note("Vật quá gần phía trước (dưới 5 cm): Rubi KHÔNG cho tiến."):note("Dưới 5 cm: không cho tiến. Từ 5 đến 12 cm: chạy chậm."))+stat("Mắt IR trái / phải",(s.irl?"Thấy":"Không")+" / "+(s.irr?"Thấy":"Không"))+stat("Nhảy theo nhạc",s.nn==null?"—":(s.nn?"Bật":"Tắt")+" · "+(s.nb?"đang nghe nhịp nhạc":"chưa nghe thấy nhịp"))+stat("Siêu âm trái / giữa / phải",!s.us?"Chưa nhận số từ bo đèn":[s.usl,s.usm,s.usr].map(function(v){return v>=9999?"—":(v/10).toFixed(0)+" cm"}).join(" / "))+stat("Độ trễ lớn nhất của bo bánh xe",s.lmax==null?"—":s.lmax+" ms")+note("Độ trễ dưới 150 ms là tốt. Trên 500 ms: bo bị chặn một lúc nên lệnh lái đến chậm.")+note("Siêu âm: đưa tay trước từng mắt (cách 10–30 cm), số phải đổi theo. \"—\" là không thấy vật."));
   bindPin()}
  function pill(c,t){return '<span class="pill '+c+'"><b></b>'+t+'</span>'}
  var B=[{n:"Bo màn hình",run:s&&s.dsv?String(s.dsv):"",lat:LAT.ds},{n:"DevKit (bánh xe)",run:ver,lat:LAT.dk},{n:"Camera",run:s&&s.cv?String(s.cv):CVR,lat:LAT.cam},{n:"Bo đèn (C3 Zero)",run:s&&s.c3v?String(s.c3v):"",lat:LAT.c3}];
@@ -153,7 +162,7 @@ function relayCv(){if(!LIVE||(ST&&ST.cv)){CVR="";return Promise.resolve()}
  CVAT=Date.now();
  var h=RHOST?Promise.resolve(RHOST):fetch("https://raw.githubusercontent.com/quangtrung06021995-design/rubi-firmware/relay-cfg/relay.json?_="+Math.floor(Date.now()/60000),{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){if(!j||!/^[A-Za-z0-9.-]+$/.test(j.host||""))throw 0;RHOST=j.host;return RHOST});
  return h.then(function(x){return fetch("https://"+x+"/info?k="+k,{cache:"no-store"})}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(j){CVR=j&&j.cv&&/^[A-Za-z0-9.-]{1,15}$/.test(j.cv)?j.cv:""}).catch(function(){})}
-function refresh(){return api("/api/status").then(function(j){ST=j;ledSync()}).catch(function(){ST=null}).then(loadLat).then(relayCv).then(function(){render();conn()})}
+function refresh(){return api("/api/status").then(function(j){ST=j;ledSync();mdSync()}).catch(function(){ST=null}).then(loadLat).then(relayCv).then(function(){render();conn()})}
 function watching(){var h=(location.hash||"#trang-chu").slice(1);return h==="tinh-trang"||h==="cap-nhat"||h==="trang-chu"||h==="the-nho"}
 addEventListener("hashchange",function(){if(watching())refresh()});
 setInterval(function(){if(!document.hidden&&watching())refresh()},5000);

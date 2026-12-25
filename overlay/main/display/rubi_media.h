@@ -35,6 +35,7 @@ extern int16_t* volatile g_rubi_cap_buf;
 #include <sdmmc_cmd.h>
 
 #include "application.h"
+#include "rubi_beat.h"
 #include <esp_app_desc.h>
 #include "assets/lang_config.h"
 #include <esp_wifi.h>
@@ -2695,6 +2696,28 @@ private:
     int speak_gap_ms_ = 300;
     bool norm_gain_ = false;   // PlayFile: even out the loudness of spoken clips
 
+    // Dance to the music: while a song from the SD card plays, find its beats and tell the DevKit ("B\n" per beat).
+    // The DevKit only moves if "Nhảy theo nhạc" is switched on in the web page. A beat is found when the audio is read, but it is heard
+    // about 3 chunks later (the playback queue), so each beat is held back by beat_lag_ms_ before it is sent.
+    bool beat_on_ = false;     // true only while PlayLoop plays music (not spoken clips, not lullabies)
+    RubiBeat beat_;
+    int64_t beat_due_[8] = {0};
+    int beat_n_ = 0;
+    int beat_lag_ms_ = 220;
+    void QueueBeat() {
+        if (beat_n_ < 8) beat_due_[beat_n_++] = NowMs() + beat_lag_ms_;
+    }
+    void FlushBeats() {   // send the beats whose time has come (called every audio chunk)
+        int64_t now = NowMs();
+        int k = 0;
+        for (int i = 0; i < beat_n_; i++) {
+            if (stop_) continue;
+            if (beat_due_[i] <= now) RubiBattery::Send("B\n", 2);
+            else beat_due_[k++] = beat_due_[i];
+        }
+        beat_n_ = k;
+    }
+
     static void SpeakTask(void* arg) {
         static_cast<RubiMedia*>(arg)->SpeakLoop();
         vTaskDelete(nullptr);
@@ -2830,6 +2853,7 @@ private:
             if (Application::GetInstance().GetDeviceState() != kDeviceStateIdle) stop_ = true;
         }
         bool voice_again = false;
+        beat_on_ = !sleep_mode_;   // dance to music songs (not to lullabies)
         do {
             int64_t cycle_t0 = NowMs();
             for (int i = now_index_; i < (int)songs_.size() && !stop_; i++) {
@@ -2852,6 +2876,8 @@ private:
                 voice_again = (NowMs() - cycle_t0) > 3000;
             }
         } while ((sleep_mode_ && !stop_ && NowMs() < sleep_end_ms_) || voice_again);
+        beat_on_ = false;
+        beat_n_ = 0;
         bool finished_by_itself = !stop_;
         bool was_voice = voice_mode_;
         if (was_voice) {
@@ -2924,6 +2950,12 @@ private:
             if (gain < 1.0f) gain = 1.0f;
         }
         const double step = (double)in_rate / (double)out_rate;
+        const bool want_beat = beat_on_ && !norm_gain_;
+        if (want_beat) {
+            beat_.Begin((int)in_rate);
+            beat_n_ = 0;
+            beat_lag_ms_ = (int)(3000.0 * 1200.0 / out_rate) + 80;   // 3 chunks of 1200 samples in the queue + codec buffer
+        }
         std::vector<int16_t> raw(1024 * channels);
         std::vector<float> in;      // mono input waiting to be resampled
         std::vector<int16_t> out;   // output waiting to be pushed
@@ -2943,7 +2975,9 @@ private:
             for (size_t k = 0; k < frames; k++) {
                 int v = channels == 1 ? raw[k] : (raw[2 * k] + raw[2 * k + 1]) / 2;
                 in.push_back((float)v);
+                if (want_beat && beat_.Push((int16_t)v)) QueueBeat();
             }
+            if (want_beat) FlushBeats();
             while (pos + 1 < (double)in.size()) {
                 size_t idx = (size_t)pos;
                 float frac = (float)(pos - idx);
@@ -2953,7 +2987,9 @@ private:
                 if (out.size() >= 1200) {
                     while (!stop_ && !as.PushPcmToPlayback(std::move(out))) {
                         // queue full: wait a little (PushPcmToPlayback already waits up to 500 ms)
+                        if (want_beat) FlushBeats();
                     }
+                    if (want_beat) FlushBeats();
                     out.clear();
                     out.reserve(1300);
                 }
