@@ -75,8 +75,10 @@
 
         McpServer::GetInstance().AddTool("self.math.open",
             "Open Rubi's maths practice for a first grader on the screen (the child answers on the touch keypad, Rubi reads the "
-            "questions aloud and gives stars). Use this whenever the child or a parent wants to learn, practise or play maths "
-            "(\"học toán\", \"làm toán\", \"chơi toán\"). level: -1 = show the level menu so the child chooses; "
+            "questions aloud and gives stars). Call this ONLY when the child or a parent clearly tells Rubi to OPEN it "
+            "(for example \"mở toán\", \"mở toán lớp 1\", \"mở học toán\", \"bật bài toán lên\"). NEVER call it for a question or chat about "
+            "maths, such as \"Rubi biết làm toán không?\", \"con thích toán\", \"1 cộng 1 bằng mấy\": just answer in conversation, "
+            "and if useful say you can open it when they ask. level: -1 = show the level menu so the child chooses; "
             "0 = add/subtract within 10, 1 = within 20, 2 = within 100, 3 = word problems. Use -1 unless a level was clearly asked. "
             "After calling, say only one short encouraging sentence and then stay silent.",
             PropertyList({Property("level", kPropertyTypeInteger, -1, -1, 3)}),

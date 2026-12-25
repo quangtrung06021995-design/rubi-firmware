@@ -493,9 +493,15 @@ public:
                 }
             }
         }
-        if (cmd == 0 && (has("hoc toan") || has("lam toan") || has("choi toan"))) {
-            VoiceMath(-1);
-            return;
+        // Only an explicit "open" request opens maths ("mở toán", "mở toán lớp 1", "bật bài toán"). A question or chat such as
+        // "Rubi biết làm toán không?" must NOT open it (it used to, because "làm toán" alone was enough).
+        if (cmd == 0 && has("toan")) {
+            bool open_word = false;
+            for (auto& w : Words(f)) if (w == "mo" || w == "bat" || w == "vao") { open_word = true; break; }
+            if (open_word && !has("biet") && !has("tai sao") && !has("la gi")) {
+                VoiceMath(-1);
+                return;
+            }
         }
         if (cmd == 0) return;
         ESP_LOGI(kTag, "voice command %d, song query '%s'", cmd, q.c_str());
