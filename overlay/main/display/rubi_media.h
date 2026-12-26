@@ -2566,7 +2566,7 @@ private:
         int pages = total == 0 ? 1 : (total + kSongsPerPage - 1) / kSongsPerPage;
         if (page_ >= pages) page_ = 0;
         if (total == 0) {
-            rows.push_back("(Chưa có bài nhạc nào)");
+            rows.push_back(songs_err_.empty() ? "(Chưa có bài nhạc nào)" : songs_err_);
             row_action_.push_back(-2);
         }
         for (int i = page_ * kSongsPerPage; i < total && i < (page_ + 1) * kSongsPerPage; i++) {
@@ -2889,11 +2889,15 @@ private:
         return tolower(e[0]) == '.' && tolower(e[1]) == 'w' && tolower(e[2]) == 'a' && tolower(e[3]) == 'v';
     }
 
+    std::string songs_err_;   // why the song list is empty (shown in the music menu)
     void LoadSongs() {
         songs_.clear();
-        if (!MountSd()) return;
+        songs_err_.clear();
+        char hb[48];
+        snprintf(hb, sizeof(hb), "(RAM trống %uK)", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+        if (!MountSd()) { songs_err_ = std::string("Không gắn được thẻ nhớ ") + hb; return; }
         DIR* d = opendir(kMusicDir);
-        if (d == nullptr) return;
+        if (d == nullptr) { songs_err_ = "Không mở được thư mục rubi/music"; return; }
         while (dirent* e = readdir(d)) {
             if (e->d_type != DT_DIR && IsWav(e->d_name)) songs_.push_back(e->d_name);
         }
@@ -2984,7 +2988,9 @@ private:
                 if (!play_err_.empty() && !sleep_mode_ && display_) {
                     // the songs could not be played: say why instead of silently going back to the list
                     screen_ = Screen::kSoon;
-                    std::string msg = "Không phát được nhạc\n\n" + play_err_ + "\n\nChạm để quay lại";
+                    char hb[40];
+                    snprintf(hb, sizeof(hb), "\n(RAM trống %uK)", (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+                    std::string msg = "Không phát được nhạc\n\n" + play_err_ + hb + "\n\nChạm để quay lại";
                     display_->MenuShowMessage(msg.c_str(), -1, -1);
                 } else {
                     page_ = now_index_ / kSongsPerPage; ShowMusic();
