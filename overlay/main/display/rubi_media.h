@@ -76,6 +76,8 @@ public:
     }
     void SetWifiCallback(std::function<void()> cb) { wifi_cb_ = std::move(cb); }
     bool IsOpen() const { return screen_ != Screen::kNone; }
+    // the player screen of music started by voice must not block further voice commands (next song, dance...)
+    bool MenuBlocksVoice() const { return IsOpen() && !(voice_mode_ && playing_ && screen_ == Screen::kPlaying); }
     bool CalibrationValid() { LoadCalibration(); return cal_.valid; }
 
     void OpenMenu() {
@@ -108,8 +110,14 @@ public:
 
     // Called when a finger is lifted. raw_x/raw_y = last raw touch point. Returns true if consumed.
     bool HandleTouch(uint32_t press_ms, uint16_t raw_x, uint16_t raw_y) {
-        if (voice_mode_ && playing_) {   // music started by voice: any touch stops it
-            VoiceStop();
+        if (voice_mode_ && playing_) {   // music started by voice: the player buttons (without calibration any touch stops it)
+            int vx = 0, vy = 0;
+            if (!CalibrationValid() || display_ == nullptr) { VoiceStopAll(); return true; }
+            Map(raw_x, raw_y, vx, vy);
+            int t = RubiDisplay::TileAt(vx, vy, 3);
+            if (t == 0) VoiceStep(-1);
+            else if (t == 2) VoiceStep(1);
+            else if (t == 1) VoiceStopAll();
             return true;
         }
         if (!IsOpen()) {
@@ -386,10 +394,16 @@ public:
             break;
         }
         case Screen::kPlaying: {
-            int keep = now_index_;
-            StopPlayback();
-            page_ = keep / kSongsPerPage;
-            ShowMusic();
+            int t = RubiDisplay::TileAt(sx, sy, 3);
+            if (t == 0 || t == 2) {
+                PlayStepMenu(t == 0 ? -1 : 1);
+            } else if (t == 1) {
+                RubiBattery::Send("M0\n", 3);   // stop also switches dancing to music off
+                int keep = now_index_;
+                StopPlayback();
+                page_ = keep / kSongsPerPage;
+                ShowMusic();
+            }
             break;
         }
         default:
@@ -401,7 +415,7 @@ public:
     // ---------------- voice control (called from MCP tools) ----------------
     std::string VoiceList() {
         std::lock_guard<std::recursive_mutex> lk(voice_mutex_);
-        if (IsOpen()) return "Menu đang mở trên màn hình, chưa dùng được lệnh nhạc.";
+        if (MenuBlocksVoice()) return "Menu đang mở trên màn hình, chưa dùng được lệnh nhạc.";
         if (!playing_) {
             LoadSongs();
             UnmountSd();
@@ -419,7 +433,7 @@ public:
 
     std::string VoicePlay(const std::string& query, bool random_pick = false) {
         std::lock_guard<std::recursive_mutex> lk(voice_mutex_);
-        if (IsOpen()) return "Menu đang mở trên màn hình, chưa dùng được lệnh nhạc.";
+        if (MenuBlocksVoice()) return "Menu đang mở trên màn hình, chưa dùng được lệnh nhạc.";
         if (playing_ && voice_mode_ && (esp_timer_get_time() / 1000 - voice_start_ms_) < 15000) {
             // the same request arrived twice (spoken command + assistant tool): keep the first one
             if (query.empty() || FindSong(query) == now_index_) return "Nhạc đang phát rồi. Không cần nói gì thêm.";
@@ -468,7 +482,7 @@ public:
         {
             std::lock_guard<std::recursive_mutex> lk(voice_mutex_);
             if (playing_) return "Rubi sẽ nhảy theo nhạc đang phát. Chỉ nói ngắn gọn một câu rồi im lặng.";
-            if (IsOpen()) return "Đã bật nhảy theo nhạc. Menu đang mở trên màn hình nên hãy bảo bé mở một bài nhạc.";
+            if (MenuBlocksVoice()) return "Đã bật nhảy theo nhạc. Menu đang mở trên màn hình nên hãy bảo bé mở một bài nhạc.";
         }
         std::string r = VoicePlay("", true);
         if (r.rfind("Đã bắt đầu", 0) == 0) return "Đã bật nhảy theo nhạc và đang phát nhạc, Rubi sẽ nhảy theo. " + r;
@@ -2559,8 +2573,26 @@ private:
         screen_ = Screen::kPlaying;
         std::string name = now_index_ < (int)songs_.size() ? songs_[now_index_] : "";
         if (name.size() > 4) name.resize(name.size() - 4);
-        std::string msg = "Đang phát:\n" + name + "\n\n(Chạm màn hình để dừng)";
-        if (display_) display_->MenuShowMessage(msg.c_str(), -1, -1);
+        // player: three big buttons (previous / stop / next) and the song name below
+        if (name.size() > 34) {
+            size_t n = 34;
+            while (n > 0 && ((unsigned char)name[n] & 0xC0) == 0x80) n--;
+            name.resize(n);
+        }
+        if (display_) {
+            display_->MenuShowTiles({{nullptr, "Bài trước"}, {nullptr, "Dừng", 0xFFCDD2}, {nullptr, "Bài sau"}});
+            std::string hint = "Đang phát: " + name;
+            display_->MenuShowHint(hint.c_str());
+        }
+    }
+
+    // previous / next song while a song from the menu is playing (the touch handler holds mutex_)
+    void PlayStepMenu(int delta) {
+        if (songs_.empty()) return;
+        int n = (int)songs_.size();
+        int idx = ((now_index_ + delta) % n + n) % n;
+        StopPlayback();
+        StartPlayback(idx);
     }
 
     // ---------------- bilingual learning ----------------

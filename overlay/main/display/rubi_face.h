@@ -268,6 +268,7 @@ public:
     struct MenuTile {
         const lv_image_dsc_t* icon;
         std::string label;
+        uint32_t color = 0;   // card colour for a text-only tile (0 = the default soft blue)
     };
     static constexpr int kMaxTiles = 8;
     static constexpr int kMenuRows = 5;
@@ -402,7 +403,7 @@ public:
                     // text-only tile (no icon drawn yet): soft blue card with the label centred
                     lv_obj_add_flag(tile_img_[i], LV_OBJ_FLAG_HIDDEN);
                     lv_obj_set_style_bg_opa(tile_box_[i], LV_OPA_COVER, 0);
-                    lv_obj_set_style_bg_color(tile_box_[i], lv_color_hex(0xE3F2FD), 0);
+                    lv_obj_set_style_bg_color(tile_box_[i], lv_color_hex(tiles[i].color ? tiles[i].color : 0xE3F2FD), 0);
                     lv_obj_set_style_radius(tile_box_[i], 14, 0);
                     lv_obj_align(tile_lbl_[i], LV_ALIGN_CENTER, 0, 0);
                 }
@@ -418,6 +419,12 @@ public:
     void MenuSetHint(const char* t) {
         DisplayLockGuard lock(this);
         if (menu_hint_ != nullptr) lv_label_set_text(menu_hint_, t);
+    }
+    void MenuShowHint(const char* t) {   // set the bottom line and make sure it is visible
+        DisplayLockGuard lock(this);
+        if (menu_hint_ == nullptr) return;
+        lv_label_set_text(menu_hint_, t);
+        lv_obj_clear_flag(menu_hint_, LV_OBJ_FLAG_HIDDEN);
     }
 
     void MenuShowList(const char* title, const std::vector<std::string>& rows, const char* hint, const std::vector<bool>* locks = nullptr,
