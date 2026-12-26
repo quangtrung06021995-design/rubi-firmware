@@ -1136,7 +1136,10 @@ void webNhacNhay() {   // /api/musicdance?on=1|0 : bat/tat "Nhay theo nhac"
     if (g_web.hasArg("on")) {
         bool on = g_web.arg("on") == "1";
         if (on && g_pin_thap) { webJson("{\"ok\":false,\"err\":\"pin\"}"); return; }
+        bool truoc = g_nhacNhay;
         nhacNhayDat(on);
+        if (on) Serial2.print("Cdm\n");            // bo man hinh: phat mot bai ngau nhien (neu chua co nhac) de Rubi nhay theo
+        else if (truoc) Serial2.print("Cdo\n");    // bo man hinh: dung nhac
     }
     webJson(String("{\"ok\":true,\"nn\":") + (g_nhacNhay ? "1" : "0") + "}");
 }

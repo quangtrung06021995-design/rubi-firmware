@@ -1300,6 +1300,18 @@ private:
                 codec->SetOutputVolume(c == "vup" ? std::min(100, v + 10) : std::max(10, v - 10));
                 return;
             }
+            if (c == "dm") {   // web "Nhảy theo nhạc" on: play a random song (if none is playing) and dance to it
+                if (!playing_ && IsOpen()) {
+                    std::lock_guard<std::recursive_mutex> lk(mutex_);
+                    Close();
+                }
+                VoiceDanceMusic(true);
+                return;
+            }
+            if (c == "do") {   // web "Nhảy theo nhạc" off: stop the music as well
+                if (playing_) VoiceStop();
+                return;
+            }
             if (c == "huy") {
                 if (!IsOpen()) return;
                 std::lock_guard<std::recursive_mutex> lk(mutex_);

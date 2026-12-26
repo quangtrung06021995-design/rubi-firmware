@@ -48,7 +48,7 @@ document.querySelectorAll("#game .act").forEach(function(b){b.onclick=function()
   if(b.dataset.g==="Đi ngủ"){lenh("sleep");return}
   if(b.dataset.g==="Nhảy theo nhạc"){var want=!b.classList.contains("on");
    api("/api/musicdance?on="+(want?1:0)).then(function(j){
-    if(j&&j.ok){b.classList.toggle("on",!!j.nn);$("gst").textContent=j.nn?"Rubi sẽ nhảy theo nhạc (xoay tại chỗ) khi phát nhạc từ thẻ nhớ. Bấm lại hoặc bấm Dừng để tắt. Nhớ để robot ở chỗ rộng.":"Đã tắt nhảy theo nhạc.";toast(j.nn?"Đã bật nhảy theo nhạc":"Đã tắt nhảy theo nhạc")}
+    if(j&&j.ok){b.classList.toggle("on",!!j.nn);$("gst").textContent=j.nn?"Rubi đang bật nhạc từ thẻ nhớ và nhảy theo (xoay tại chỗ). Bấm lại hoặc bấm Dừng để tắt. Nếu không nghe thấy nhạc: thẻ nhớ chưa có bài .wav trong thư mục rubi/music. Nhớ để robot ở chỗ rộng.":"Đã tắt nhảy theo nhạc và dừng nhạc.";toast(j.nn?"Đã bật nhảy theo nhạc":"Đã tắt nhảy theo nhạc")}
     else if(j&&j.err==="pin")toast("Pin yếu, Rubi không nhảy được");
    }).catch(function(){toast("Không gọi được Rubi")});
    return}
