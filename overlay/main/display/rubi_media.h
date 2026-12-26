@@ -2794,6 +2794,7 @@ private:
     int64_t beat_due_[8] = {0};
     int beat_n_ = 0;
     int beat_lag_ms_ = 220;
+    std::string play_err_;     // why the last song could not be played (shown on the screen when a song from the menu fails)
     void QueueBeat() {
         if (beat_n_ < 8) beat_due_[beat_n_++] = NowMs() + beat_lag_ms_;
     }
@@ -2943,6 +2944,7 @@ private:
             if (Application::GetInstance().GetDeviceState() != kDeviceStateIdle) stop_ = true;
         }
         bool voice_again = false;
+        play_err_.clear();
         beat_on_ = !sleep_mode_;   // dance to music songs (not to lullabies)
         do {
             int64_t cycle_t0 = NowMs();
@@ -2978,7 +2980,16 @@ private:
         playing_ = false;
         if (finished_by_itself && !was_voice && screen_ == Screen::kPlaying) {
             std::lock_guard<std::recursive_mutex> lk(mutex_);
-            if (screen_ == Screen::kPlaying) { page_ = now_index_ / kSongsPerPage; ShowMusic(); }
+            if (screen_ == Screen::kPlaying) {
+                if (!play_err_.empty() && !sleep_mode_ && display_) {
+                    // the songs could not be played: say why instead of silently going back to the list
+                    screen_ = Screen::kSoon;
+                    std::string msg = "Không phát được nhạc\n\n" + play_err_ + "\n\nChạm để quay lại";
+                    display_->MenuShowMessage(msg.c_str(), -1, -1);
+                } else {
+                    page_ = now_index_ / kSongsPerPage; ShowMusic();
+                }
+            }
         }
     }
 
@@ -2986,11 +2997,13 @@ private:
     static uint16_t Le16(const uint8_t* p) { return p[0] | (p[1] << 8); }
 
     void PlayFile(const std::string& path, int out_rate, AudioService& as) {
+        play_err_.clear();
         FILE* f = fopen(path.c_str(), "rb");
-        if (f == nullptr) { ESP_LOGW(kTag, "cannot open %s", path.c_str()); return; }
+        if (f == nullptr) { ESP_LOGW(kTag, "cannot open %s", path.c_str()); play_err_ = "Không mở được file trên thẻ nhớ"; return; }
         uint8_t hdr[12];
         if (fread(hdr, 1, 12, f) != 12 || memcmp(hdr, "RIFF", 4) != 0 || memcmp(hdr + 8, "WAVE", 4) != 0) {
             fclose(f);
+            play_err_ = "Không phải file WAV (đầu file lạ)";
             return;
         }
         int channels = 0, bits = 0;
@@ -3020,6 +3033,10 @@ private:
             (fmt != 1 && fmt != 0xFFFE)) {
             ESP_LOGW(kTag, "unsupported wav %s (fmt=%d ch=%d bits=%d rate=%u)", path.c_str(), (int)fmt, channels, bits, (unsigned)in_rate);
             fclose(f);
+            char eb[120];
+            if (!have_data) snprintf(eb, sizeof(eb), "File WAV không có phần dữ liệu");
+            else snprintf(eb, sizeof(eb), "WAV lạ: loại %d, %d kênh, %d bit, %u Hz\n(cần PCM 16 bit)", (int)fmt, channels, bits, (unsigned)in_rate);
+            play_err_ = eb;
             return;
         }
         // Spoken clips (maths, word cards) are normalised so that every clip is equally loud: gain = 29000 / peak, at most x6.
@@ -3091,6 +3108,7 @@ private:
             }
         }
         if (!stop_ && !out.empty()) as.PushPcmToPlayback(std::move(out));
+        if (!stop_ && remaining == data_size) play_err_ = "Đọc thẻ nhớ không ra dữ liệu\n(file rỗng hoặc thẻ nhớ lỗi)";
         fclose(f);
         // wait for the queue to drain a little so the end of the song is not cut
         for (int i = 0; i < 100 && !stop_ && !as.IsPlaybackIdle(); i++) vTaskDelay(pdMS_TO_TICKS(20));
