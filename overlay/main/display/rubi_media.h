@@ -114,10 +114,11 @@ public:
             int vx = 0, vy = 0;
             if (!CalibrationValid() || display_ == nullptr) { VoiceStopAll(); return true; }
             Map(raw_x, raw_y, vx, vy);
-            int t = RubiDisplay::TileAt(vx, vy, 3);
+            int t = RubiDisplay::PlayerBtnAt(vx, vy);
             if (t == 0) VoiceStep(-1);
             else if (t == 2) VoiceStep(1);
             else if (t == 1) VoiceStopAll();
+            else if (t == 3) ToggleDanceFromScreen();
             return true;
         }
         if (!IsOpen()) {
@@ -394,8 +395,10 @@ public:
             break;
         }
         case Screen::kPlaying: {
-            int t = RubiDisplay::TileAt(sx, sy, 3);
-            if (t == 0 || t == 2) {
+            int t = RubiDisplay::PlayerBtnAt(sx, sy);
+            if (t == 3) {
+                ToggleDanceFromScreen();
+            } else if (t == 0 || t == 2) {
                 PlayStepMenu(t == 0 ? -1 : 1);
             } else if (t == 1) {
                 RubiBattery::Send("M0\n", 3);   // stop also switches dancing to music off
@@ -2585,17 +2588,17 @@ private:
         screen_ = Screen::kPlaying;
         std::string name = now_index_ < (int)songs_.size() ? songs_[now_index_] : "";
         if (name.size() > 4) name.resize(name.size() - 4);
-        // player: three big buttons (previous / stop / next) and the song name below
-        if (name.size() > 34) {
-            size_t n = 34;
-            while (n > 0 && ((unsigned char)name[n] & 0xC0) == 0x80) n--;
-            name.resize(n);
-        }
-        if (display_) {
-            display_->MenuShowTiles({{nullptr, "Bài trước"}, {nullptr, "Dừng", 0xFFCDD2}, {nullptr, "Bài sau"}});
-            std::string hint = "Đang phát: " + name;
-            display_->MenuShowHint(hint.c_str());
-        }
+        // player screen: song name, previous / stop / next buttons, switch "dance to music"
+        if (display_) display_->MenuShowPlayer(name, RubiBattery::Dance() == 1);
+    }
+
+    // the "dance to music" switch on the player screen (the DevKit keeps the state and confirms it with J0/J1)
+    void ToggleDanceFromScreen() {
+        bool on = RubiBattery::Dance() != 1;
+        RubiBattery::DanceSet(on ? 1 : 0);
+        RubiBattery::Send(on ? "M1\n" : "M0\n", 3);
+        std::lock_guard<std::recursive_mutex> lk(mutex_);
+        ShowPlaying();
     }
 
     // previous / next song while a song from the menu is playing (the touch handler holds mutex_)

@@ -17,6 +17,7 @@
 
 #include "rubi_vi_font.h"
 #include "rubi_bg.h"
+#include "rubi_player.h"
 #include "rubi_icons.h"
 #include "rubi_math_icons.h"
 #include "rubi_mat_data.h"
@@ -287,6 +288,18 @@ public:
                 if (x >= x0 && x < x0 + 100 && y >= y0 && y < y0 + 114) return i;
             }
         }
+        return -1;
+    }
+    // Music player screen: 0 = previous, 1 = stop, 2 = next (three 64 px buttons), 3 = switch "dance to music" (pill below). -1 = nothing.
+    static constexpr int kPlayerBtnX = 54, kPlayerBtnY = 84, kPlayerBtn = 64, kPlayerGap = 8;
+    static int PlayerBtnAt(int x, int y) {
+        if (y >= 70 && y < 162) {   // touch zones are bigger than the drawn buttons (the screen sits in a bezel)
+            for (int i = 0; i < 3; i++) {
+                int x0 = kPlayerBtnX + i * (kPlayerBtn + kPlayerGap) - 4;
+                if (x >= x0 && x < x0 + kPlayerBtn + kPlayerGap) return i;
+            }
+        }
+        if (y >= 162 && y < 208 && x >= 46 && x < 236) return 3;
         return -1;
     }
     static int RowAt(int x, int y, int count) {
@@ -582,6 +595,11 @@ private:
     lv_obj_t* bg_img_ = nullptr;
     // Maths screen (picture buttons on the sky background)
     lv_obj_t* math_box_ = nullptr;
+    // Music player screen
+    lv_obj_t* player_box_ = nullptr;
+    lv_obj_t* player_title_ = nullptr;
+    lv_obj_t* player_dance_ = nullptr;
+    lv_obj_t* player_dance_lbl_ = nullptr;
     lv_obj_t* math_title_ = nullptr;
     lv_obj_t* math_bar_ = nullptr;
     lv_obj_t* math_ask_ = nullptr;
@@ -645,6 +663,7 @@ private:
         if (kb_ssid_) lv_obj_add_flag(kb_ssid_, LV_OBJ_FLAG_HIDDEN);
         if (kb_field_) lv_obj_add_flag(kb_field_, LV_OBJ_FLAG_HIDDEN);
         if (math_box_) lv_obj_add_flag(math_box_, LV_OBJ_FLAG_HIDDEN);
+        if (player_box_) lv_obj_add_flag(player_box_, LV_OBJ_FLAG_HIDDEN);
         if (menu_msg_) lv_obj_set_style_bg_opa(menu_msg_, LV_OPA_TRANSP, 0);
     }
 
@@ -857,7 +876,56 @@ private:
         lv_obj_add_flag(math_box_, LV_OBJ_FLAG_HIDDEN);
     }
 
+    void BuildPlayerScreen(const lv_font_t* font) {
+        player_box_ = lv_obj_create(menu_);
+        lv_obj_remove_style_all(player_box_);
+        lv_obj_set_size(player_box_, LV_HOR_RES, LV_VER_RES);
+        lv_obj_set_pos(player_box_, 0, 0);
+        lv_obj_remove_flag(player_box_, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_clear_flag(player_box_, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_t* bg = lv_image_create(player_box_);
+        lv_image_set_src(bg, &rubi_player_bg);
+        lv_obj_set_pos(bg, 0, 0);
+        lv_obj_remove_flag(bg, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_t* strip = MakeRect(player_box_, 204, 30, 0x0B3D91, 15);   // song name on a dark-blue strip
+        lv_obj_set_pos(strip, 58, 14);
+        lv_obj_set_style_bg_opa(strip, LV_OPA_70, 0);
+        player_title_ = MakeLabel(strip, font, 0xFFFFFF);
+        lv_obj_set_width(player_title_, 184);
+        lv_obj_set_style_text_align(player_title_, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_long_mode(player_title_, LV_LABEL_LONG_SCROLL_CIRCULAR);
+        lv_obj_align(player_title_, LV_ALIGN_CENTER, 0, 0);
+        static const lv_image_dsc_t* const btn[3] = {&rubi_player_prev, &rubi_player_stop, &rubi_player_next};
+        for (int i = 0; i < 3; i++) {
+            lv_obj_t* im = lv_image_create(player_box_);
+            lv_image_set_src(im, btn[i]);
+            lv_obj_set_pos(im, kPlayerBtnX + i * (kPlayerBtn + kPlayerGap), kPlayerBtnY);
+            lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
+        }
+        player_dance_ = MakeRect(player_box_, 176, 34, 0x6C86B8, 17);   // "dance to music" switch
+        lv_obj_set_pos(player_dance_, 52, 166);
+        lv_obj_set_style_border_width(player_dance_, 2, 0);
+        lv_obj_set_style_border_color(player_dance_, lv_color_white(), 0);
+        player_dance_lbl_ = MakeLabel(player_dance_, font, 0xFFFFFF);
+        lv_obj_center(player_dance_lbl_);
+        lv_obj_add_flag(player_box_, LV_OBJ_FLAG_HIDDEN);
+    }
+
 public:
+    // The music player: song name on top, previous / stop / next buttons, and the "dance to music" switch (dance = on/off).
+    void MenuShowPlayer(const std::string& title, bool dance) {
+        DisplayLockGuard lock(this);
+        EnsureMenu();
+        MenuClearAll();
+        if (player_box_ == nullptr) BuildPlayerScreen(&rubi_vi_font);
+        lv_label_set_text(player_title_, title.c_str());
+        lv_label_set_text(player_dance_lbl_, dance ? "Nhảy theo nhạc: Bật" : "Nhảy theo nhạc: Tắt");
+        lv_obj_set_style_bg_color(player_dance_, lv_color_hex(dance ? 0x2E9D4B : 0x6C86B8), 0);
+        lv_obj_clear_flag(player_box_, LV_OBJ_FLAG_HIDDEN);
+        ShowMenuLayer();
+        if (home_bar_ != nullptr) lv_obj_move_foreground(home_bar_);   // keep the swipe-up bar above the picture
+    }
+
     // The maths question screen: title, the question bar (sum drawn with big digits, or the story question as text),
     // the answer box, and the keypad. `ask` is e.g. "3 + 4 = ?" (a "?" becomes the answer box) or a story question.
     void MenuShowMath(const std::string& title, const std::string& ask, bool story_text, const std::string& typed, bool story_btn) {

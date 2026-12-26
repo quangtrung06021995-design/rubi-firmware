@@ -799,6 +799,7 @@ void nhacNhayDat(bool on) {
     g_pref.begin("rubimus", false);
     g_pref.putBool("nn", on);
     g_pref.end();
+    Serial2.printf("J%d\n", on ? 1 : 0);   // bo man hinh hien trang thai tren man hinh phat nhac
     if (!on && g_nhay && g_nhay_nhac) dungHet();
 }
 bool nhacDangPhat() { return g_nhac_cuoi != 0 && millis() - g_nhac_cuoi < 3000; }
@@ -1483,7 +1484,7 @@ void tbKhiNoi() { if (g_tbCho >= 0) bleGui(String("R") + g_tbCho); }   // dong h
 void tbXong() { if (g_tbCho >= 0) { Serial.printf("Be bam XONG viec %d\n", g_tbCho); g_tbCho = -1; } }
 void tbTick(uint32_t now) {
     static uint32_t last = 0, guiMan = 0;
-    if (now - guiMan >= 30000 || guiMan == 0) { guiMan = now | 1; Serial2.printf("Z%s\n", tbDanhSach().c_str()); if (g_rkoff) Serial2.print("Roff\n"); else if (g_rkey.length()) Serial2.printf("R%s\n", g_rkey.c_str()); }   // bo man hinh Rubi hien danh sach trong menu + nhan khoa phong tu xa
+    if (now - guiMan >= 30000 || guiMan == 0) { guiMan = now | 1; Serial2.printf("J%d\n", g_nhacNhay ? 1 : 0); Serial2.printf("Z%s\n", tbDanhSach().c_str()); if (g_rkoff) Serial2.print("Roff\n"); else if (g_rkey.length()) Serial2.printf("R%s\n", g_rkey.c_str()); }   // bo man hinh Rubi hien danh sach trong menu + nhan khoa phong tu xa
     if (now - last < 1000) return;
     last = now;
     time_t t = time(nullptr);
@@ -2021,7 +2022,7 @@ void loop() {
                 if (sscanf(line2.c_str() + 1, "%d,%d", &gl, &gr) == 2) lenhLaiTuXa(gl, gr);
             }
             else if (line2.length() > 6 && line2[0] == 'K' && line2[1] >= '0' && line2[1] <= '3' && line2[2] == '\t') toanKetQua(line2);   // ket qua mot luot hoc toan
-            else if (line2 == "M1") { if (!g_pin_thap) nhacNhayDat(true); }   // giong noi: bat nhay theo nhac
+            else if (line2 == "M1") { if (!g_pin_thap) nhacNhayDat(true); else Serial2.print("J0\n"); }   // giong noi: bat nhay theo nhac
             else if (line2 == "M0") nhacNhayDat(false);                        // giong noi: tat nhay theo nhac
             else if (line2 == "B") nhacNhip();      // mot nhip cua bai nhac dang phat (bo man hinh do)
             else if (line2 == "D") nhayBat();       // nhay mua (chi xoay tai cho)

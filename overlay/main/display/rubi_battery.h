@@ -86,11 +86,14 @@ public:
     static std::atomic<bool>& SelfUpdating() { static std::atomic<bool> v{false}; return v; }
 
     static int PinSet() { return PinSetRef().load(); }
+    static int Dance() { return DanceRef().load(); }          // dancing to music: -1 unknown, 0 off, 1 on (the DevKit keeps the switch)
+    static void DanceSet(int v) { DanceRef().store(v); }
     static void PinReplyClear() { PinReplyRef().store(-1); }
     static int PinReply() { return PinReplyRef().load(); }
 
 private:
     static std::atomic<bool>& Ready() { static std::atomic<bool> r{false}; return r; }
+    static std::atomic<int>& DanceRef() { static std::atomic<int> v{-1}; return v; }
     static std::atomic<int>& PinSetRef() { static std::atomic<int> v{-1}; return v; }     // -1 unknown, 0 none, 1 set
     static std::atomic<int>& PinReplyRef() { static std::atomic<int> v{-1}; return v; }   // -1 none yet, 0 refused, 1 done
     static std::atomic<int64_t>& IpAt() { static std::atomic<int64_t> t{-100000}; return t; }
@@ -147,6 +150,7 @@ private:
                     if (n >= 2 && n <= 16 && line[0] == 'C' && OnCommand()) OnCommand()(std::string(line + 1));
                     if (n >= 2 && n <= 41 && line[0] == 'O' && OnOpenStory()) OnOpenStory()(std::string(line + 1));
                     if (n == 2 && line[0] == 'K' && (line[1] == '0' || line[1] == '1')) PinSetRef().store(line[1] - '0');
+                    if (n == 2 && line[0] == 'J' && (line[1] == '0' || line[1] == '1')) DanceRef().store(line[1] - '0');
                     if (n == 2 && line[0] == 'P' && (line[1] == '0' || line[1] == '1')) PinReplyRef().store(line[1] - '0');
                     if (n >= 2 && line[0] == 'B') {
                         int mv = atoi(line + 1);
