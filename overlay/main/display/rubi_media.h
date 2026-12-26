@@ -497,8 +497,10 @@ public:
         if (!playing_ || !voice_mode_ || songs_.empty()) return "Hiện không có nhạc nào đang phát.";
         int n = (int)songs_.size();
         int idx = ((now_index_ + delta) % n + n) % n;
+        keep_dance_ = true;
         StopPlayback();
         VoiceStartAt(idx);
+        keep_dance_ = false;
         std::string nm = songs_[idx];
         if (nm.size() > 4) nm.resize(nm.size() - 4);
         return "Đã chuyển sang bài: " + nm + ". Chỉ nói ngắn gọn một câu.";
@@ -2606,8 +2608,10 @@ private:
         if (songs_.empty()) return;
         int n = (int)songs_.size();
         int idx = ((now_index_ + delta) % n + n) % n;
+        keep_dance_ = true;
         StopPlayback();
         StartPlayback(idx);
+        keep_dance_ = false;
     }
 
     // ---------------- bilingual learning ----------------
@@ -2794,6 +2798,7 @@ private:
     int64_t beat_due_[8] = {0};
     int beat_n_ = 0;
     int beat_lag_ms_ = 220;
+    bool keep_dance_ = false;  // true while previous/next restarts playback: the dance switch must stay as it is
     std::string play_err_;     // why the last song could not be played (shown on the screen when a song from the menu fails)
     void QueueBeat() {
         if (beat_n_ < 8) beat_due_[beat_n_++] = NowMs() + beat_lag_ms_;
@@ -2982,6 +2987,7 @@ private:
             VoiceHideScreen();
         }
         playing_ = false;
+        if (!keep_dance_) RubiBattery::Send("M0\n", 3);   // music is over: "Nhảy theo nhạc" goes back to off (it only applies to the song being played)
         if (finished_by_itself && !was_voice && screen_ == Screen::kPlaying) {
             std::lock_guard<std::recursive_mutex> lk(mutex_);
             if (screen_ == Screen::kPlaying) {

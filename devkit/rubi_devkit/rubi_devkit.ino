@@ -784,21 +784,19 @@ void nhayTick() {   // goi moi 10 ms
 // Bo man hinh do nhip cua bai nhac trong the nho va gui "B" moi nhip. Neu da bat "Nhay theo nhac" (nut tren trang dieu khien),
 // moi nhip Rubi xoay tai cho mot cu ngan (4 nhip lac trai-phai, roi 2 nhip xoay trai, 2 nhip xoay phai). Chi XOAY TAI CHO nen
 // khong roi khoi ban. Het nhac / het nhip thi tu dung yen; lenh lai xe, nut Dung, pin yeu deu huy ngay.
-bool g_nhacNhay = false;           // bat/tat (luu trong bo nho, giu qua lan khoi dong lai)
+bool g_nhacNhay = false;           // bat/tat "Nhay theo nhac": KHONG nho qua lan khoi dong lai; bo man hinh tu tat khi nhac het/dung (gui M0)
 uint32_t g_nhac_cuoi = 0;          // luc nhan nhip cuoi (dung de biet nhac dang phat va tinh khoang nhip)
 int g_nhac_dem = 0;
 const int NHAC_TOC_DO = 55;        // % luc xoay (motor can >= ~22% moi quay)
 
 void nhacNhayNap() {
-    g_pref.begin("rubimus", true);
-    g_nhacNhay = g_pref.getBool("nn", false);
+    g_nhacNhay = false;   // mo nhac binh thuong thi KHONG nhay; chi nhay khi nguoi dung bat cong tac
+    g_pref.begin("rubimus", false);
+    g_pref.remove("nn");   // bo gia tri cu da luu o ban truoc
     g_pref.end();
 }
 void nhacNhayDat(bool on) {
     g_nhacNhay = on;
-    g_pref.begin("rubimus", false);
-    g_pref.putBool("nn", on);
-    g_pref.end();
     Serial2.printf("J%d\n", on ? 1 : 0);   // bo man hinh hien trang thai tren man hinh phat nhac
     if (!on && g_nhay && g_nhay_nhac) dungHet();
 }
