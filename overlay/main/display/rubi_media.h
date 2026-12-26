@@ -417,7 +417,7 @@ public:
         return r;
     }
 
-    std::string VoicePlay(const std::string& query) {
+    std::string VoicePlay(const std::string& query, bool random_pick = false) {
         std::lock_guard<std::recursive_mutex> lk(voice_mutex_);
         if (IsOpen()) return "Menu đang mở trên màn hình, chưa dùng được lệnh nhạc.";
         if (playing_ && voice_mode_ && (esp_timer_get_time() / 1000 - voice_start_ms_) < 15000) {
@@ -430,7 +430,7 @@ public:
             UnmountSd();
             return "Thẻ nhớ chưa có bài nhạc nào hoặc chưa đọc được thẻ.";
         }
-        int idx = 0;
+        int idx = random_pick ? (int)(esp_random() % songs_.size()) : 0;
         if (!query.empty()) {
             idx = FindSong(query);
             if (idx < 0) {
@@ -449,6 +449,30 @@ public:
         if (!playing_) return "Hiện không có nhạc nào đang phát.";
         VoiceStopLocked();
         return "Đã dừng nhạc.";
+    }
+
+    // "Dừng nhạc" also switches dancing to music off (the DevKit keeps that switch in its memory).
+    std::string VoiceStopAll() {
+        RubiBattery::Send("M0\n", 3);
+        return VoiceStop();
+    }
+
+    // "Rubi ơi hãy nhảy theo điệu nhạc": switch dancing to music on (M1 to the DevKit) and, if no music is playing yet,
+    // start a random song. "Thôi nhảy" switches it off again (the music keeps playing).
+    std::string VoiceDanceMusic(bool on) {
+        if (!on) {
+            RubiBattery::Send("M0\n", 3);
+            return "Đã tắt nhảy theo nhạc.";
+        }
+        RubiBattery::Send("M1\n", 3);
+        {
+            std::lock_guard<std::recursive_mutex> lk(voice_mutex_);
+            if (playing_) return "Rubi sẽ nhảy theo nhạc đang phát. Chỉ nói ngắn gọn một câu rồi im lặng.";
+            if (IsOpen()) return "Đã bật nhảy theo nhạc. Menu đang mở trên màn hình nên hãy bảo bé mở một bài nhạc.";
+        }
+        std::string r = VoicePlay("", true);
+        if (r.rfind("Đã bắt đầu", 0) == 0) return "Đã bật nhảy theo nhạc và đang phát nhạc, Rubi sẽ nhảy theo. " + r;
+        return "Đã bật nhảy theo nhạc nhưng chưa phát được nhạc: " + r;
     }
 
     std::string VoiceStep(int delta) {
@@ -470,7 +494,23 @@ public:
         auto has = [&](const char* w) { return f.find(w) != std::string::npos; };
         int cmd = 0;
         std::string q;
-        if (has("tat nhac") || has("dung nhac") || has("ngung nhac") || has("thoi nhac") ||
+        // "nhảy theo (điệu) nhạc" = dance to the music (cmd 3);  "thôi nhảy", "dừng nhảy", "tắt nhảy" = stop dancing (cmd 4).
+        // A question ("Rubi có nhảy theo nhạc không?", "biết nhảy không") is not a command: the assistant just answers it.
+        int dance_cmd = 0;
+        if (has("nhay")) {
+            auto ws = Words(f);
+            bool question = !ws.empty() && (ws.back() == "khong" || ws.back() == "chua");
+            question = question || has("biet") || has("tai sao") || has("la gi") || has("co the") || has("duoc khong");
+            bool stop_dance = has("dung nhay") || has("thoi nhay") || has("tat nhay") || has("ngung nhay") || has("het nhay") || has("khong nhay");
+            bool music_word = has("nhac") || has("bai hat") || has("bai nay") || has("giai dieu");
+            if (!question) {
+                if (stop_dance) dance_cmd = 4;
+                else if (music_word) dance_cmd = 3;
+            }
+        }
+        if (dance_cmd != 0) {
+            cmd = dance_cmd;
+        } else if (has("tat nhac") || has("dung nhac") || has("ngung nhac") || has("thoi nhac") ||
             has("tat bai") || has("dung bai")) {
             cmd = 2;
         } else if (has("mo nhac") || has("bat nhac") || has("phat nhac") || has("nghe nhac") ||
@@ -510,7 +550,10 @@ public:
         auto* job = new Job{this, cmd, q};
         BaseType_t ok = xTaskCreate([](void* a) {
             auto* j = static_cast<Job*>(a);
-            if (j->cmd == 1) j->self->VoicePlay(j->q); else j->self->VoiceStop();
+            if (j->cmd == 1) j->self->VoicePlay(j->q);
+            else if (j->cmd == 3) j->self->VoiceDanceMusic(true);
+            else if (j->cmd == 4) j->self->VoiceDanceMusic(false);
+            else j->self->VoiceStopAll();
             delete j;
             vTaskDelete(nullptr);
         }, "rubi_voice", 6144, job, 3, nullptr);

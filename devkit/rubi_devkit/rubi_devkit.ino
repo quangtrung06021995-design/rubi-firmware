@@ -2018,6 +2018,8 @@ void loop() {
                 if (sscanf(line2.c_str() + 1, "%d,%d", &gl, &gr) == 2) lenhLaiTuXa(gl, gr);
             }
             else if (line2.length() > 6 && line2[0] == 'K' && line2[1] >= '0' && line2[1] <= '3' && line2[2] == '\t') toanKetQua(line2);   // ket qua mot luot hoc toan
+            else if (line2 == "M1") { if (!g_pin_thap) nhacNhayDat(true); }   // giong noi: bat nhay theo nhac
+            else if (line2 == "M0") nhacNhayDat(false);                        // giong noi: tat nhay theo nhac
             else if (line2 == "B") nhacNhip();      // mot nhip cua bai nhac dang phat (bo man hinh do)
             else if (line2 == "D") nhayBat();       // nhay mua (chi xoay tai cho)
             else if (line2 == "X") dungHet();       // dung (huy nhay)

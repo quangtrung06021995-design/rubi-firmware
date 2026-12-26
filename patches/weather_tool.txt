@@ -58,7 +58,18 @@
         McpServer::GetInstance().AddTool("self.music.stop",
             "Stop the music that is playing. Use this when the user asks to stop, pause or turn off the music.",
             PropertyList(), [](const PropertyList&) -> ReturnValue {
-                return RubiMedia::Get().VoiceStop();
+                return RubiMedia::Get().VoiceStopAll();
+            });
+
+        McpServer::GetInstance().AddTool("self.music.dance",
+            "Make Rubi dance to the music (it turns on the spinning dance that follows the beat of the songs on the SD card, "
+            "and starts a random song if none is playing). Call this when the child or a parent tells Rubi to dance to the music, "
+            "for example \"nhảy theo điệu nhạc\", \"nhảy theo nhạc đi\", \"hãy nhảy theo bài hát\". Do NOT call it for a question such as "
+            "\"Rubi có nhảy theo nhạc không?\": just answer. Set on=false when told to stop dancing (\"thôi nhảy\", \"dừng nhảy\"); "
+            "the music keeps playing. After calling, say only one short cheerful sentence and then stay silent.",
+            PropertyList({Property("on", kPropertyTypeBoolean, true)}),
+            [](const PropertyList& properties) -> ReturnValue {
+                return RubiMedia::Get().VoiceDanceMusic(properties["on"].value<bool>());
             });
 
         McpServer::GetInstance().AddTool("self.music.next",
