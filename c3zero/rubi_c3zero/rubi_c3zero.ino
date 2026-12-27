@@ -77,6 +77,12 @@ void usCollect() {   // goi sau khi cho ~32 ms ke tu luc phat
     g_usListening = false;
 }
 
+// Luc dang sac DevKit gui "K<n>,<mau>,<nhap nhay>" moi giay: 3 den nguc thanh vach pin (n den sang, mau 0 xanh la / 1 vang / 2 do,
+// den ke tiep nhap nhay neu nhap nhay = 1). Het sac thi gui "K-"; qua 4 s khong nghe K cung tu tro lai binh thuong.
+uint32_t g_chgUntil = 0;
+int g_chgN = 0, g_chgColor = 0, g_chgBlink = 0;
+static const uint8_t CHG_COL[3][3] = { {30, 220, 90}, {255, 190, 20}, {255, 40, 30} };
+
 uint8_t g_mask = 0x0F;
 uint8_t g_color = 0;
 uint8_t g_eff = 0;
@@ -104,7 +110,14 @@ void render(uint32_t now) {
     for (int i = 0; i < N_ANT; i++)
         ant.setPixelColor(i, (lit && (g_mask & 8)) ? colorAt(ant, g_color, i, N_ANT, now) : 0);
     ant.show();
+    bool chg = (int32_t)(g_chgUntil - now) > 0;
     for (int i = 0; i < N_STRIP; i++) {
+        if (chg && i < N_CHEST) {   // den nguc = vach pin
+            const uint8_t* q = CHG_COL[g_chgColor];
+            bool lit2 = i < g_chgN || (i == g_chgN && g_chgBlink && ((now / 600) % 2 == 0));
+            strip.setPixelColor(i, lit2 ? strip.Color(q[0], q[1], q[2]) : 0);
+            continue;
+        }
         bool on = false;
         if (i < N_CHEST) on = g_mask & 1;
         else if (i < N_CHEST + N_FL) on = g_mask & 2;
@@ -215,6 +228,15 @@ void handleLine(const String& s) {
     if (s.length() >= 3 && s[0] == 'W') {
         int k = s.indexOf('\t');
         if (k > 1) { g_wifiSsid = s.substring(1, k); g_wifiPass = s.substring(k + 1); g_gotCreds = true; }
+        return;
+    }
+    if (s.length() >= 2 && s[0] == 'K') {
+        if (s[1] == '-') { g_chgUntil = 0; return; }
+        int n = 0, c = 0, b = 0;
+        if (sscanf(s.c_str() + 1, "%d,%d,%d", &n, &c, &b) == 3) {
+            g_chgN = constrain(n, 0, 3); g_chgColor = constrain(c, 0, 2); g_chgBlink = b ? 1 : 0;
+            g_chgUntil = millis() + 4000;
+        }
         return;
     }
     if (s.length() < 2 || s[0] != 'L') return;

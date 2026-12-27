@@ -369,6 +369,22 @@ void giuNhip(uint32_t ms) {   // cho ms ma van cap nhat motor + do pin, va nghe 
     }
 }
 
+// ---------------- Nhan biet dang sac (chi dua vao dien ap pin) ----------------
+// Rubi khong co day bao sac, nen doan tu dien ap: luc dung yen (motor nghi >= 6 s) ma dien ap vot len >= SAC_NHAY_MV so voi muc nghi
+// trung binh thi coi nhu vua cam sac; dien ap tut >= SAC_RUT_MV so voi dinh luc sac thi coi nhu da rut; robot di chuyen = da roi dock.
+// Dien ap >= SAC_CHAC_MV (cao hon moi muc pin nghi cua 2S) luon la dang sac. Chinh 3 so nay neu nhan sai.
+const int SAC_NHAY_MV = 180;       // vot len bay nhieu so voi muc nghi -> dang sac
+const int SAC_RUT_MV  = 130;       // tut bay nhieu so voi dinh luc sac -> da rut sac
+const int SAC_CHAC_MV = 8450;      // tren muc nay (4,225 V/cell) chac chan dang sac
+const int SAC_DAY_MV  = 8350;      // luc sac ma dat muc nay thi coi nhu day (vach pin xanh het)
+const int SAC_BU_MV   = 100;       // luc sac dien ap bi day len ~0,1 V: tru bot khi tinh % de vach pin khong bao day som
+bool g_sac = false;
+float g_bat_ref = 0;               // dien ap nghi trung binh (chi cap nhat luc khong sac, motor nghi)
+float g_bat_dinh = 0;              // dien ap cao nhat tu luc bat dau sac
+int g_sac_len = 0, g_sac_xuong = 0;
+uint32_t g_chay_luc = 0;           // lan cuoi motor chay / robot nhay
+void sacDat(bool on);
+
 // ---------------- Do pin ----------------
 uint32_t g_bat_sum = 0;
 int g_bat_n = 0;
@@ -385,6 +401,43 @@ int pinPhanTram(float pack_mv) {
     for (int i = 1; i < 10; i++)
         if (c <= v[i]) return (int)(p[i - 1] + (p[i] - p[i - 1]) * (c - v[i - 1]) / (v[i] - v[i - 1]) + 0.5f);
     return 100;
+}
+
+void sacDat(bool on) {
+    if (g_sac == on) return;
+    g_sac = on;
+    g_sac_len = g_sac_xuong = 0;
+    if (on) g_bat_dinh = g_bat_mv;
+    else Serial1.print("K-\n");     // bo den: den nguc tro lai binh thuong
+    Serial.printf("Sac: %s (%.2f V)\n", on ? "dang sac" : "het sac", g_bat_mv / 1000.0f);
+}
+
+// moi giay mot lan (sau khi do duoc dien ap)
+void sacCapNhat(uint32_t now) {
+    if (g_bat_mv <= 4000) { sacDat(false); return; }   // chua noi module do pin
+    bool chay = g_cmd[0] != 0 || g_cmd[1] != 0 || g_target[0] != 0 || g_target[1] != 0 || g_nhay || g_nhay_nhac;
+    if (chay) { g_chay_luc = now; sacDat(false); g_sac_len = 0; return; }   // dang di chuyen = khong con o dock
+    bool nghi = (now - g_chay_luc) > 6000;
+    if (!g_sac) {
+        if (g_bat_mv >= SAC_CHAC_MV) { sacDat(true); }
+        else if (nghi) {
+            if (g_bat_ref < 4000) g_bat_ref = g_bat_mv;
+            if (g_bat_mv - g_bat_ref >= SAC_NHAY_MV) { if (++g_sac_len >= 3) sacDat(true); }
+            else { g_sac_len = 0; g_bat_ref += (g_bat_mv - g_bat_ref) * 0.03f; }
+        }
+    } else {
+        if (g_bat_mv > g_bat_dinh) g_bat_dinh = g_bat_mv;
+        if (g_bat_mv < g_bat_dinh - SAC_RUT_MV && g_bat_mv < SAC_CHAC_MV) { if (++g_sac_xuong >= 3) { sacDat(false); g_bat_ref = g_bat_mv; } }
+        else g_sac_xuong = 0;
+    }
+    if (g_sac) {
+        // vach pin tren 3 den nguc: so den sang theo %, mau xanh/vang/do, den ke tiep nhap nhay (dang sac); day thi 3 den xanh dung yen
+        bool day = g_bat_mv >= SAC_DAY_MV;
+        int pc = pinPhanTram(g_bat_mv - SAC_BU_MV);
+        int n = day ? 3 : constrain(pc * 3 / 100, 0, 2);
+        int mau = (day || pc >= 60) ? 0 : (pc >= 30 ? 1 : 2);   // 0 xanh la, 1 vang, 2 do
+        Serial1.printf("K%d,%d,%d\n", n, mau, day ? 0 : 1);
+    }
 }
 
 void doPin() {
@@ -409,6 +462,7 @@ void doPin() {
             if (pc < PIN_YEU_PCT) g_pin_yeu = true;
             else if (pc >= PIN_YEU_THOAT_PCT && dung) g_pin_yeu = false;
         }
+        sacCapNhat(now);
         if (g_pin_thap) {
             g_target[0] = g_target[1] = 0;
             static uint32_t lastMsg = 0;
@@ -1182,7 +1236,7 @@ void webStatus() {
     }
     String j = String("{\"ver\":\"") + FW_VERSION + "\",\"pin\":" + (g_pin.length() ? "true" : "false") + ",\"auth\":true,\"ip\":\"" + WiFi.localIP().toString() +
                "\",\"ssid\":\"" + g_ssid + "\",\"rssi\":" + String(WiFi.RSSI()) + updJson() + phienBanJson() + sdJson() +
-               ",\"bat_mv\":" + String((int)g_bat_mv) + tgJson() + toanJson() + ",\"rk\":" + (g_rkey.length() ? "true" : "false") + ",\"rd\":" + (g_laiTuXaCamBienOk ? "50" : "30") + ",\"rko\":" + (g_rkoff ? "true" : "false") +
+               ",\"bat_mv\":" + String((int)g_bat_mv) + ",\"sac\":" + String(g_sac ? 1 : 0) + tgJson() + toanJson() + ",\"rk\":" + (g_rkey.length() ? "true" : "false") + ",\"rd\":" + (g_laiTuXaCamBienOk ? "50" : "30") + ",\"rko\":" + (g_rkoff ? "true" : "false") +
                ",\"led\":" + String(g_ledMask) + ",\"lc\":" + String(g_ledColor) +
                ",\"tof\":" + String(g_tof_ok ? (tofConSong() ? g_tof_mm : 9998) : -1) + ",\"irl\":" + String(irThay(0) ? 1 : 0) + ",\"irr\":" + String(irThay(1) ? 1 : 0) + ",\"tgt\":" + String(tofGan() ? 1 : 0) +
                ",\"nn\":" + String(g_nhacNhay ? 1 : 0) + ",\"nb\":" + String(nhacDangPhat() ? 1 : 0) + ",\"lmax\":" + String((unsigned)(g_loopMax > g_loopMaxPrev ? g_loopMax : g_loopMaxPrev)) + ",\"us\":" + String((g_us_at != 0 && millis() - g_us_at < 3000) ? 1 : 0) + ",\"usl\":" + String(g_us_mm[0]) + ",\"usm\":" + String(g_us_mm[1]) + ",\"usr\":" + String(g_us_mm[2]) +
