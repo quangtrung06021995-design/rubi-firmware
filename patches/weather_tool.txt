@@ -84,6 +84,17 @@
                 return RubiMedia::Get().VoiceStep(-1);
             });
 
+        McpServer::GetInstance().AddTool("self.math.calc",
+            "Do a spoken arithmetic question and get the answer written in Vietnamese WORDS. ALWAYS call this tool whenever the user "
+            "asks to add, subtract, multiply or divide numbers (for example \"bốn cộng ba bằng mấy\", \"4+3\", \"mười trừ sáu còn mấy\", "
+            "\"hai nhân năm\", \"tám chia hai\"), instead of answering yourself. Pass the question as digits and operators in "
+            "`expression`, for example \"4+3\", \"10-6\", \"2*5\", \"8/2\". Then read the returned sentence exactly as it is. "
+            "NEVER write or say numbers as digits, because the voice reads digits in the wrong language.",
+            PropertyList({Property("expression", kPropertyTypeString, std::string(""))}),
+            [](const PropertyList& properties) -> ReturnValue {
+                return RubiMedia::Get().VoiceCalc(properties["expression"].value<std::string>());
+            });
+
         McpServer::GetInstance().AddTool("self.math.open",
             "Open Rubi's maths practice for a first grader on the screen (the child answers on the touch keypad, Rubi reads the "
             "questions aloud and gives stars). Call this ONLY when the child or a parent clearly tells Rubi to OPEN it "

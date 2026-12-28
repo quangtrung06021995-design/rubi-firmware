@@ -492,6 +492,123 @@ public:
         return "Đã bật nhảy theo nhạc nhưng chưa phát được nhạc: " + r;
     }
 
+    // ---- Spoken arithmetic ("4 cộng 3 bằng mấy"): the answer is returned as Vietnamese WORDS, because the cloud voice reads
+    // written digits such as "4" in Chinese. The assistant is told to read the returned sentence as it is (no digits).
+    static std::string ViNumUnder1000(int n, bool full) {   // 0..999; full = say "không trăm" / "linh" for a gap in a longer number
+        static const char* const d[10] = {"không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"};
+        int h = n / 100, t = (n / 10) % 10, u = n % 10;
+        std::string r;
+        if (h > 0 || full) r = std::string(d[h]) + " trăm";
+        if (t == 0) {
+            if (u > 0) r += (r.empty() ? "" : " linh ") + std::string(d[u]);
+        } else if (t == 1) {
+            r += (r.empty() ? "" : " ") + std::string("mười");
+            if (u == 5) r += " lăm"; else if (u > 0) r += " " + std::string(d[u]);
+        } else {
+            r += (r.empty() ? "" : " ") + std::string(d[t]) + " mươi";
+            if (u == 1) r += " mốt"; else if (u == 5) r += " lăm"; else if (u > 0) r += " " + std::string(d[u]);
+        }
+        return r;
+    }
+    static std::string ViNumber(long long v) {
+        if (v == 0) return "không";
+        if (v < 0) return "âm " + ViNumber(-v);
+        static const char* const unit[4] = {"", " nghìn", " triệu", " tỷ"};
+        int g[4];
+        for (int i = 0; i < 4; i++) { g[i] = (int)(v % 1000); v /= 1000; }
+        if (v > 0) return "một số rất lớn";
+        std::string r;
+        bool started = false;
+        for (int i = 3; i >= 0; i--) {
+            if (g[i] == 0) continue;
+            std::string part = ViNumUnder1000(g[i], started);
+            r += (r.empty() ? "" : " ") + part + unit[i];
+            started = true;
+        }
+        return r;
+    }
+
+    // expression like "4+3", "12 - 5", "6 x 7", "8 chia 2", "4 cộng 3 bằng mấy" (also several terms: * and / first).
+    std::string VoiceCalc(const std::string& expr) {
+        std::vector<double> nums;
+        std::vector<char> ops;   // + - * /
+        bool want_num = true;
+        size_t i = 0;
+        auto starts = [&](const char* w) { return expr.compare(i, strlen(w), w) == 0; };
+        while (i < expr.size()) {
+            unsigned char c = (unsigned char)expr[i];
+            if (isdigit(c)) {
+                size_t j = i;
+                while (j < expr.size() && (isdigit((unsigned char)expr[j]) || expr[j] == '.')) j++;
+                if (!want_num) return "Không hiểu phép tính. Hãy hỏi lại bé từng số một.";
+                nums.push_back(atof(expr.substr(i, j - i).c_str()));
+                want_num = false;
+                i = j;
+                continue;
+            }
+            char op = 0;
+            size_t len = 1;
+            if (c == '+') op = '+';
+            else if (c == '-') op = '-';
+            else if (c == '*' || c == 'x' || c == 'X') op = '*';
+            else if (c == '/' || c == ':') op = '/';
+            else if (starts("−") || starts("–")) { op = '-'; len = 3; }
+            else if (starts("×")) { op = '*'; len = 2; }
+            else if (starts("÷")) { op = '/'; len = 2; }
+            else if (starts("cộng")) { op = '+'; len = strlen("cộng"); }
+            else if (starts("trừ")) { op = '-'; len = strlen("trừ"); }
+            else if (starts("nhân")) { op = '*'; len = strlen("nhân"); }
+            else if (starts("chia")) { op = '/'; len = strlen("chia"); }
+            if (op != 0) {
+                if (want_num) return "Không hiểu phép tính. Hãy hỏi lại bé từng số một.";
+                ops.push_back(op);
+                want_num = true;
+                i += len;
+                continue;
+            }
+            i++;   // spaces, "bằng", "mấy", "?", "=" ...: ignored
+        }
+        if (nums.empty() || want_num || nums.size() != ops.size() + 1 || nums.size() > 6)
+            return "Không hiểu phép tính. Hãy hỏi lại bé từng số một.";
+        // * and / first, then + and -
+        std::vector<double> n2;
+        std::vector<char> o2;
+        n2.push_back(nums[0]);
+        for (size_t k = 0; k < ops.size(); k++) {
+            if (ops[k] == '*' || ops[k] == '/') {
+                if (ops[k] == '/' && nums[k + 1] == 0) return "Không thể chia cho không. Hãy nói nhẹ nhàng với bé rằng không chia được cho không.";
+                n2.back() = ops[k] == '*' ? n2.back() * nums[k + 1] : n2.back() / nums[k + 1];
+            } else {
+                o2.push_back(ops[k]);
+                n2.push_back(nums[k + 1]);
+            }
+        }
+        double res = n2[0];
+        for (size_t k = 0; k < o2.size(); k++) res = o2[k] == '+' ? res + n2[k + 1] : res - n2[k + 1];
+        auto words = [&](double x) -> std::string {
+            if (x != std::floor(x) || std::fabs(x) > 999999999999.0) return "";
+            return ViNumber((long long)x);
+        };
+        std::string line;
+        for (size_t k = 0; k < nums.size(); k++) {
+            std::string w = words(nums[k]);
+            if (w.empty()) return "Số quá lớn hoặc có số lẻ. Hãy nói với bé là Rubi chưa tính được phép tính này.";
+            if (k) line += std::string(" ") + (ops[k - 1] == '+' ? "cộng" : ops[k - 1] == '-' ? "trừ" : ops[k - 1] == '*' ? "nhân" : "chia") + " ";
+            line += w;
+        }
+        std::string rw;
+        if (res == std::floor(res) && std::fabs(res) <= 999999999999.0) rw = ViNumber((long long)res);
+        else {   // not exact (division): whole part and remainder when it is a plain a / b
+            if (nums.size() == 2 && ops[0] == '/' && nums[0] == std::floor(nums[0]) && nums[1] == std::floor(nums[1]) && nums[1] > 0) {
+                long long q = (long long)(nums[0] / nums[1]), r = (long long)nums[0] - q * (long long)nums[1];
+                rw = ViNumber(q) + " dư " + ViNumber(r);
+            } else {
+                return "Kết quả là số lẻ. Hãy nói với bé là Rubi chưa đọc được kết quả số lẻ.";
+            }
+        }
+        return "Phép tính: " + line + " bằng " + rw + ". Hãy đọc đúng câu này bằng tiếng Việt cho bé, tuyệt đối KHÔNG viết hay đọc chữ số nào, rồi dừng lại.";
+    }
+
     std::string VoiceStep(int delta) {
         std::lock_guard<std::recursive_mutex> lk(voice_mutex_);
         if (!playing_ || !voice_mode_ || songs_.empty()) return "Hiện không có nhạc nào đang phát.";
