@@ -2076,7 +2076,7 @@ void loop() {
             else if (line2.length() > 6 && line2[0] == 'K' && line2[1] >= '0' && line2[1] <= '3' && line2[2] == '\t') toanKetQua(line2);   // ket qua mot luot hoc toan
             else if (line2 == "M1") { if (!g_pin_thap) nhacNhayDat(true); else Serial2.print("J0\n"); }   // giong noi: bat nhay theo nhac
             else if (line2 == "M0") nhacNhayDat(false);                        // giong noi: tat nhay theo nhac
-            else if (line2 == "B") nhacNhip();      // mot nhip cua bai nhac dang phat (bo man hinh do)
+            else if (line2 == "B") { Serial1.print("N\n"); nhacNhip(); }   // mot nhip cua bai nhac dang phat (bo man hinh do): den LED nhay theo, con nhay nguoi chi khi bat "Nhay theo nhac"
             else if (line2 == "D") nhayBat();       // nhay mua (chi xoay tai cho)
             else if (line2 == "X") dungHet();       // dung (huy nhay)
             else if ((line2.length() > 1 && line2[0] == 'w') || line2 == "u") {

@@ -83,6 +83,17 @@ uint32_t g_chgUntil = 0;
 int g_chgN = 0, g_chgColor = 0, g_chgBlink = 0;
 static const uint8_t CHG_COL[3][3] = { {30, 220, 90}, {255, 190, 20}, {255, 40, 30} };
 
+// Nhac dang phat: DevKit gui "N" moi nhip. Moi nhip den LED doi mau (nhay sang roi dim dan), hai ben bun xe sang luan phien.
+// Qua 2,5 s khong co nhip thi tro lai hieu ung binh thuong. Phan nao dang TAT trong cai dat den thi van tat.
+uint32_t g_beatAt = 0, g_musicUntil = 0;
+uint32_t g_beatN = 0;
+const uint8_t BRIGHT_MUSIC_LO = 28, BRIGHT_MUSIC_HI = 120;
+
+uint32_t scaleRgb(uint32_t c, float f) {
+    uint8_t r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+    return ((uint32_t)(r * f) << 16) | ((uint32_t)(g * f) << 8) | (uint32_t)(b * f);
+}
+
 uint8_t g_mask = 0x0F;
 uint8_t g_color = 0;
 uint8_t g_eff = 0;
@@ -105,10 +116,26 @@ uint32_t colorAt(Adafruit_NeoPixel& s, uint8_t color, int idx, int n, uint32_t n
 }
 
 void render(uint32_t now) {
+    bool music = (int32_t)(g_musicUntil - now) > 0;
+    float env = 0;
+    uint16_t hue = (uint16_t)(g_beatN * 9000u);   // moi nhip nhay sang mot mau khac
+    if (music) {
+        uint32_t dt = now - g_beatAt;
+        env = dt >= 350 ? 0.0f : 1.0f - dt / 350.0f;
+        uint8_t b = BRIGHT_MUSIC_LO + (uint8_t)(env * (BRIGHT_MUSIC_HI - BRIGHT_MUSIC_LO));
+        ant.setBrightness(b); strip.setBrightness(b);
+    } else {
+        ant.setBrightness(BRIGHT); strip.setBrightness(BRIGHT);
+    }
     // nhay cham: sang 700 ms, mo 700 ms
     bool lit = (g_eff == 0) || ((now / 700) % 2 == 0);
-    for (int i = 0; i < N_ANT; i++)
-        ant.setPixelColor(i, (lit && (g_mask & 8)) ? colorAt(ant, g_color, i, N_ANT, now) : 0);
+    for (int i = 0; i < N_ANT; i++) {
+        uint32_t c;
+        if (!(g_mask & 8)) c = 0;
+        else if (music) c = ant.gamma32(ant.ColorHSV((uint16_t)(hue + 32768u + i * 20000u)));
+        else c = lit ? colorAt(ant, g_color, i, N_ANT, now) : 0;
+        ant.setPixelColor(i, c);
+    }
     ant.show();
     bool chg = (int32_t)(g_chgUntil - now) > 0;
     for (int i = 0; i < N_STRIP; i++) {
@@ -122,6 +149,18 @@ void render(uint32_t now) {
         if (i < N_CHEST) on = g_mask & 1;
         else if (i < N_CHEST + N_FL) on = g_mask & 2;
         else on = g_mask & 4;
+        if (music) {
+            uint32_t c = 0;
+            if (on) {
+                c = strip.gamma32(strip.ColorHSV((uint16_t)(hue + i * 1800u)));
+                if (i >= N_CHEST) {   // hai ben bun xe sang luan phien theo nhip, ben kia dim
+                    int side = (i < N_CHEST + N_FL) ? 0 : 1;
+                    if ((int)(g_beatN & 1) != side) c = scaleRgb(c, 0.3f);
+                }
+            }
+            strip.setPixelColor(i, c);
+            continue;
+        }
         strip.setPixelColor(i, (lit && on) ? colorAt(strip, g_color, i, N_STRIP, now) : 0);
     }
     strip.show();
@@ -225,6 +264,10 @@ void otaCheck() {
 }
 
 void handleLine(const String& s) {
+    if (s.length() >= 1 && s[0] == 'N') {   // mot nhip nhac
+        g_beatAt = millis(); g_musicUntil = g_beatAt + 2500; g_beatN++;
+        return;
+    }
     if (s.length() >= 3 && s[0] == 'W') {
         int k = s.indexOf('\t');
         if (k > 1) { g_wifiSsid = s.substring(1, k); g_wifiPass = s.substring(k + 1); g_gotCreds = true; }
