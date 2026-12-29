@@ -17,10 +17,18 @@ function tryPin(){var v=$("pinin").value.trim();if(!v)return;
   else{$("pinmsg").textContent="Sai mã"+(j.left?" (còn "+j.left+" lần)":"");$("pinin").value=""}
  }).catch(function(){$("pinmsg").textContent="Không gọi được Rubi"})}
 var pingT=null,pl=0,pr=0;
+var lastSend=0;
 function drive(l,r){var was=pl||pr;pl=l;pr=r;if(!LIVE)return;
  if(!l&&!r){if(was||pingT)stopAll();return}
- api("/api/drive?l="+l+"&r="+r).catch(function(){});
- if(!pingT)pingT=setInterval(function(){api("/api/drive?l="+pl+"&r="+pr).catch(function(){})},150)}
+ var n=Date.now();if(n-lastSend>=70){lastSend=n;api("/api/drive?l="+l+"&r="+r).catch(function(){})}   // at most ~14 commands a second while the stick moves; the timer below repeats the latest one
+ if(!pingT)pingT=setInterval(function(){lastSend=Date.now();api("/api/drive?l="+pl+"&r="+pr).catch(function(){})},150)}
+// Round stick (like a toy RC car): x,y in -1..1 inside the circle -> [left,right] wheel percent.
+// Small dead zone in the middle; any push above it already starts the motors at minp (the wheels do not turn below ~22%) and the
+// distance from the centre raises the speed up to maxp; the direction gives the steering (tank mix, the faster wheel always gets the full speed).
+function stickMix(x,y,maxp,minp){var m=Math.hypot(x,y);if(m<.15)return[0,0];if(m>1)m=1;
+ var sp=minp+(maxp-minp)*((m-.15)/.85),l=y+x*.8,r=y-x*.8,mx=Math.max(Math.abs(l),Math.abs(r));l=l/mx*sp;r=r/mx*sp;
+ function wheel(v){var a=Math.abs(v);if(a<minp*.6)return 0;return Math.round(v<0?-Math.max(a,minp):Math.max(a,minp))}
+ return[wheel(l),wheel(r)]}
 function stopAll(){pl=pr=0;clearInterval(pingT);pingT=null;if(LIVE)api("/api/stop").catch(function(){toast("Không gọi được Rubi")})}
 function pulse(l,r,ms){drive(l,r);setTimeout(stopAll,ms)}
 function mdBtn(){return document.querySelector('#game .act[data-g="Nhảy theo nhạc"]')}
@@ -69,19 +77,21 @@ $("allon").onclick=function(){document.querySelectorAll("[data-l]").forEach(func
 $("br").addEventListener("input",est);est();
 (function(){var joy=$("joy"),k=$("knob"),id=null;
 function set(x,y){var R=joy.clientWidth/2-k.clientWidth/2;var m=Math.hypot(x,y);if(m>1){x/=m;y/=m;m=1}
- k.style.transform="translate(calc(-50% + "+(x*R)+"px),calc(-50% + "+(-y*R)+"px))";k.classList.toggle("act",m>.12);
- if(m<.12){$("drv").textContent="Đứng yên";drive(0,0);return}
- var sp=Math.round(m*$("spd").value),t=[];
- if(LIVE){var sc=$("spd").value,cl=function(v){return Math.round(Math.max(-1,Math.min(1,v))*sc)};drive(cl(y+x),cl(y-x))}
+ k.style.transform="translate(calc(-50% + "+(x*R)+"px),calc(-50% + "+(-y*R)+"px))";k.classList.toggle("act",m>.15);
+ if(m<.15){$("drv").textContent="Đứng yên";drive(0,0);return}
+ var mix=stickMix(x,y,+$("spd").value,24),sp=Math.max(Math.abs(mix[0]),Math.abs(mix[1])),t=[];
+ if(LIVE)drive(mix[0],mix[1]);
  if(Math.abs(y)>.3)t.push(y>0?"Tiến":"Lùi");
  if(Math.abs(x)>.3)t.push(x>0?"rẽ phải":"rẽ trái");
  if(!t.length)t.push(Math.abs(y)>=Math.abs(x)?(y>0?"Tiến":"Lùi"):(x>0?"rẽ phải":"rẽ trái"));
  $("drv").textContent="Đang: "+t.join(", ")+" · "+sp+"%"+M}
 function pos(e){var r=joy.getBoundingClientRect(),R=joy.clientWidth/2-k.clientWidth/2;set((e.clientX-r.left-r.width/2)/R,-(e.clientY-r.top-r.height/2)/R)}
-joy.addEventListener("pointerdown",function(e){id=e.pointerId;joy.setPointerCapture(id);pos(e)});
+joy.addEventListener("pointerdown",function(e){e.preventDefault();id=e.pointerId;joy.setPointerCapture(id);pos(e)});
 joy.addEventListener("pointermove",function(e){if(e.pointerId===id)pos(e)});
 function end(e){if(e.pointerId===id){id=null;set(0,0)}}
-joy.addEventListener("pointerup",end);joy.addEventListener("pointercancel",end);
+joy.addEventListener("pointerup",end);joy.addEventListener("pointercancel",end);joy.addEventListener("lostpointercapture",end);
+function halt(){if(id!==null){id=null;set(0,0)}}
+document.addEventListener("visibilitychange",function(){if(document.hidden)halt()});addEventListener("blur",halt);
 $("rl").onclick=function(){if(LIVE)pulse(-50,50,700);$("drv").textContent="Xoay tại chỗ sang trái"+M;setTimeout(function(){$("drv").textContent="Đứng yên"},900)};
 $("rr").onclick=function(){if(LIVE)pulse(50,-50,700);$("drv").textContent="Xoay tại chỗ sang phải"+M;setTimeout(function(){$("drv").textContent="Đứng yên"},900)};
 $("snap").onclick=function(){toast("Đã chụp ảnh (mẫu)")};
@@ -351,17 +361,19 @@ function ask(){stop();$("rdrive").hidden=true;$("rscreen").parentNode.hidden=tru
 function pushKey(){if(!LIVE||!key)return;api("/api/rkey?set="+encodeURIComponent(key)).then(function(j){if(j&&j.ok)toast("Đã gửi khóa cho Rubi")}).catch(function(){})}
 window.__rubiRemote=function(on){active=on;if(!on){stop();return}linkSync();setTimeout(applyRot,50);key=lod("rubi_rkey");if(key){pushKey();begin()}else ask()};
 $("rdon").onclick=function(){if(drvOn)endDrive();else{drvOn=true;uiDrive();toast("Giữ nút mũi tên để Rubi đi, thả ra là dừng")}};
-(function(){var pad=$("rpad"),cur=null;
- function dirs(d,s){s=s/100;var v=Math.round(100*s);return d==="f"?[v,v]:d==="b"?[-v,-v]:d==="l"?[-v,v]:d==="r"?[v,-v]:[0,0]}
- function off(){if(cur){cur.classList.remove("on");cur=null}drvSet(0,0)}
- pad.addEventListener("pointerdown",function(e){var b=e.target.closest("button[data-d]");if(!b||!drvOn)return;e.preventDefault();
-  try{b.setPointerCapture(e.pointerId)}catch(x){}
-  if(b.dataset.d==="s"){off();return}
-  cur=b;b.classList.add("on");var d=dirs(b.dataset.d,+$("rspd").value);drvSet(d[0],d[1])});
- ["pointerup","pointercancel","lostpointercapture"].forEach(function(n){pad.addEventListener(n,off)});
- $("rspd").oninput=function(){$("rspdv").textContent=this.value;if(cur){var d=dirs(cur.dataset.d,+this.value);drvSet(d[0],d[1])}};
+(function(){var joy=$("rjoy"),k=$("rknob"),id=null,ux=0,uy=0;
+ function set(x,y){ux=x;uy=y;var R=joy.clientWidth/2-k.clientWidth/2,m=Math.hypot(x,y);if(m>1){x/=m;y/=m;m=1}
+  k.style.transform="translate(calc(-50% + "+(x*R)+"px),calc(-50% + "+(-y*R)+"px))";k.classList.toggle("act",m>.15);
+  if(m<.15){drvSet(0,0);return}
+  var mx=+$("rspd").value,mix=stickMix(x,y,mx,1);drvSet(mix[0]===0?0:mix[0],mix[1])}   // the relay side already lifts any non-zero value to the minimum motor power
+ function pos(e){var r=joy.getBoundingClientRect(),R=joy.clientWidth/2-k.clientWidth/2;set((e.clientX-r.left-r.width/2)/R,-(e.clientY-r.top-r.height/2)/R)}
+ joy.addEventListener("pointerdown",function(e){if(!drvOn)return;e.preventDefault();id=e.pointerId;try{joy.setPointerCapture(id)}catch(x){}pos(e)});
+ joy.addEventListener("pointermove",function(e){if(e.pointerId===id)pos(e)});
+ function off(e){if(!e||e.pointerId===id){id=null;set(0,0)}}
+ ["pointerup","pointercancel","lostpointercapture"].forEach(function(n){joy.addEventListener(n,off)});
+ $("rspd").oninput=function(){$("rspdv").textContent=this.value;if(id!==null)set(ux,uy)};
  document.addEventListener("visibilitychange",function(){if(document.hidden)off()});
- addEventListener("blur",off)
+ addEventListener("blur",function(){off()})
 })();
 $("rtalk").onclick=function(){if(talking)endTalk();else{if(listening)endListen();startTalk()}};
 $("rlisten").onclick=function(){if(listening)endListen();else{if(talking)endTalk();startListen()}};

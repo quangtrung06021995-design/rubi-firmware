@@ -65,7 +65,7 @@
     <div id="drv" class="drv">Đứng yên</div>
     <button class="btn bad stop2" id="stop2">DỪNG</button>
     <div class="rot"><button class="btn ghost" id="rl">⟲ Trái</button><button class="btn ghost" id="rr">Phải ⟳</button></div>
-    <div class="field spdf"><label for="spd">Tốc độ tối đa: <span id="spv">30</span>%</label><input id="spd" type="range" min="10" max="60" value="30"></div>
+    <div class="field spdf"><label for="spd">Tốc độ tối đa: <span id="spv">40</span>%</label><input id="spd" type="range" min="25" max="70" value="40"></div>
    </div>
   </div>
  </div>
@@ -93,8 +93,8 @@
   <p class="hint" style="margin:0 0 8px">Rubi đi chậm và tự dừng khi mất tín hiệu. Màn hình Rubi báo "Bố mẹ đang lái Rubi". Chỉ lái khi nhìn thấy đường đi trong hình và không có bé nhỏ ở gần.</p>
   <button class="btn ghost" id="rdon" disabled>Bật lái từ xa</button>
   <div id="rpad" hidden>
-   <div class="pad"><span></span><button data-d="f">▲</button><span></span><button data-d="l">◀</button><button class="stp" data-d="s">■</button><button data-d="r">▶</button><span></span><button data-d="b">▼</button><span></span></div>
-   <div class="field" style="margin-top:8px"><label for="rspd">Tốc độ: <b id="rspdv">60</b>%</label><input type="range" id="rspd" min="30" max="100" value="60"></div>
+   <div class="joywrap"><div class="joy rjoy" id="rjoy" role="application" aria-label="Cần lái tròn. Kéo để lái, thả tay để dừng"><span class="m mt">▲</span><span class="m mb">▼</span><span class="m ml">◀</span><span class="m mr">▶</span><div class="knob" id="rknob"></div></div></div>
+   <div class="field" style="margin-top:8px"><label for="rspd">Tốc độ tối đa: <b id="rspdv">60</b>%</label><input type="range" id="rspd" min="30" max="100" value="60"></div>
   </div>
  </div>
  <div class="card" id="rkeybox" hidden>
