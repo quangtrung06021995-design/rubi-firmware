@@ -2778,9 +2778,11 @@ private:
         word_ = 0;
         words_.clear();
         if (MountSd()) {
-            std::string path = std::string("/sdcard/rubi/hoc/") + Topics()[t].dir + "/tu.txt";
-            FILE* f = fopen(path.c_str(), "rb");
-            if (f != nullptr) {
+            // tu.txt = the original words; tu_kho.txt = words added from the web store page (Kho)
+            for (const char* list_name : {"tu.txt", "tu_kho.txt"}) {
+                std::string path = std::string("/sdcard/rubi/hoc/") + Topics()[t].dir + "/" + list_name;
+                FILE* f = fopen(path.c_str(), "rb");
+                if (f == nullptr) continue;
                 char line[256];
                 while (fgets(line, sizeof(line), f)) {
                     std::string l = Trim(line);

@@ -32,6 +32,14 @@ module.exports = async (req, res) => {
       const items = blobs.map((x) => { used += x.size; return { p: x.pathname.slice(PREFIX.length), s: x.size }; });
       return res.status(200).json({ items, used, limit: 1024 * 1024 * 1024 });
     }
+    if (b.action === 'read') {   // text of a small .txt file in the store (word lists)
+      const rel = String(b.path || '');
+      if (!safeRel(rel) || !rel.endsWith('.txt')) return res.status(400).json({ error: 'Đường dẫn không hợp lệ' });
+      const meta = (await list({ prefix: PREFIX + rel, limit: 5 })).blobs.find((x) => x.pathname === PREFIX + rel);
+      if (!meta) return res.status(200).json({ text: '' });
+      const r = await fetch(meta.url + '?t=' + Date.now());
+      return res.status(200).json({ text: (await r.text()).slice(0, 20000) });
+    }
     if (b.action === 'delete') {
       const target = String(b.path || '');
       if (!safeRel(target.replace(/\/$/, ''))) return res.status(400).json({ error: 'Đường dẫn không hợp lệ' });

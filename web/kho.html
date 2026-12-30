@@ -8,7 +8,7 @@
 main{max-width:640px;margin:0 auto}h1{font-size:22px;margin:4px 0 12px}h2{font-size:17px;margin:0 0 8px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
 input,button{font:inherit}input[type=text],input[type=password]{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink)}
-input[type=file]{width:100%;margin:6px 0}
+input[type=file]{width:100%;margin:6px 0}select{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);margin:6px 0}#app input[type=text]{margin:4px 0}
 button{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:10px 14px;margin-top:8px}button:disabled{opacity:.5}
 button.del{background:var(--bad);padding:6px 10px;margin:0}
 .bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--ok)}
@@ -48,6 +48,17 @@ button.del{background:var(--bad);padding:6px 10px;margin:0}
     <div class="mut">Lời đọc từng trang (nếu có):</div>
     <input type="file" id="sa" accept="audio/*" multiple>
     <button id="sup">Gửi truyện lên kho</button>
+  </div>
+
+  <div class="card">
+    <h2>Thêm từ học (Học tập)</h2>
+    <div class="mut">Thêm một từ vào thẻ học của Rubi: hình, từ tiếng Anh và tiếng Việt. Khi bé chạm vào thẻ, Rubi nhờ trợ lý đọc to hai từ.</div>
+    <select id="wt"><option value="trai_cay">Trái cây</option><option value="dong_vat">Động vật</option><option value="do_vat">Đồ vật</option><option value="hinh_khoi">Hình khối</option></select>
+    <input type="text" id="we" placeholder="Từ tiếng Anh (ví dụ: apple)">
+    <input type="text" id="wv" placeholder="Từ tiếng Việt (ví dụ: quả táo)">
+    <div class="mut" style="margin-top:8px">Hình minh họa (tự cắt vuông, thu nhỏ):</div>
+    <input type="file" id="wi" accept="image/*">
+    <button id="wup">Gửi từ lên kho</button>
   </div>
 
   <div id="msg" class="mut"></div>
@@ -97,14 +108,15 @@ async function toWav(file, rate) {
 }
 
 // Picture -> 320x240 RGB565, little endian (filled to the screen, extra edge cut), same as tools/tao_truyen.py
-async function toRgb565(file) {
+async function toRgb565(file, W = 320, H = 240) {
   const bmp = await createImageBitmap(file);
-  const c = document.createElement('canvas'); c.width = 320; c.height = 240;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d', { willReadFrequently: true });
-  const k = Math.max(320 / bmp.width, 240 / bmp.height), w = bmp.width * k, h = bmp.height * k;
-  g.drawImage(bmp, (320 - w) / 2, (240 - h) / 2, w, h);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  const k = Math.max(W / bmp.width, H / bmp.height), w = bmp.width * k, h = bmp.height * k;
+  g.drawImage(bmp, (W - w) / 2, (H - h) / 2, w, h);
   if (bmp.close) bmp.close();
-  const px = g.getImageData(0, 0, 320, 240).data, out = new Uint8Array(320 * 240 * 2);
+  const px = g.getImageData(0, 0, W, H).data, out = new Uint8Array(W * H * 2);
   for (let i = 0, o = 0; i < px.length; i += 4, o += 2) {
     const v = ((px[i] >> 3) << 11) | ((px[i + 1] >> 2) << 5) | (px[i + 2] >> 3);
     out[o] = v & 255; out[o + 1] = v >> 8;
@@ -115,6 +127,15 @@ async function toRgb565(file) {
 function put(path, blob) {
   return upload('kho/' + path, blob, { access: 'public', handleUploadUrl: '/api/kho-token', clientPayload: PW, multipart: blob.size > 8 * 1048576, contentType: blob.type || 'application/octet-stream' });
 }
+
+const TOPICS = { trai_cay: 'Trái cây', dong_vat: 'Động vật', do_vat: 'Đồ vật', hinh_khoi: 'Hình khối' };
+function parseWords(text) {
+  return String(text || '').split('\n').map((l) => l.trim().split('|')).filter((a) => a.length >= 3 && a[0])
+    .map((a) => ({ file: a[0], en: a[1], vi: a.slice(2).join('|') }));
+}
+function wordsText(ws) { return ws.length ? ws.map((w) => w.file + '|' + w.en + '|' + w.vi).join('\n') + '\n' : '\n'; }
+async function readWords(topic) { return parseWords((await admin({ action: 'read', path: 'hoc/' + topic + '/tu_kho.txt' })).text); }
+function clean(s) { return String(s || '').replace(/[|\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40); }
 
 async function refresh() {
   const r = await admin({ action: 'list' });
@@ -136,9 +157,30 @@ async function refresh() {
     };
     row.appendChild(b); L.appendChild(row);
   };
-  if (!music.length && !Object.keys(stories).length) L.textContent = 'Kho còn trống.';
+  const learn = [];
+  for (const t of Object.keys(TOPICS)) {
+    if (!r.items.some((i) => i.p === 'hoc/' + t + '/tu_kho.txt')) continue;
+    try { (await readWords(t)).forEach((w) => learn.push({ t, w })); } catch (e) { /* list stays without them */ }
+  }
+  if (!music.length && !Object.keys(stories).length && !learn.length) L.textContent = 'Kho còn trống.';
   music.forEach((i) => add('♪ ' + i.p.slice(6) + ' (' + mb(i.s) + ')', i.p));
   Object.keys(stories).forEach((id) => add('📖 ' + id + ' (' + stories[id].n + ' file, ' + mb(stories[id].s) + ')', 'truyen/' + id));
+  learn.forEach(({ t, w }) => {
+    const row = document.createElement('div'); row.className = 'row';
+    const sp = document.createElement('span'); sp.textContent = '🔤 ' + TOPICS[t] + ': ' + w.en + ' / ' + w.vi; row.appendChild(sp);
+    const b = document.createElement('button'); b.className = 'del'; b.textContent = 'Xóa';
+    b.onclick = async () => {
+      if (!confirm('Xóa từ "' + w.en + '"? Rubi sẽ tự xóa trong lần đồng bộ sau.')) return;
+      b.disabled = true;
+      try {
+        const rest = (await readWords(t)).filter((x) => x.file !== w.file);
+        await put('hoc/' + t + '/tu_kho.txt', new Blob([wordsText(rest)], { type: 'text/plain' }));
+        await admin({ action: 'delete', path: 'hoc/' + t + '/' + w.file + '.bin' });
+      } catch (e) { alert(e.message); }
+      refresh();
+    };
+    row.appendChild(b); L.appendChild(row);
+  });
 }
 
 async function login() {
@@ -200,5 +242,25 @@ $('sup').onclick = async () => {
     $('st').value = ''; $('si').value = ''; $('sa').value = '';
   } catch (e) { say('Lỗi: ' + (e.message || e)); }
   $('sup').disabled = false; refresh();
+};
+
+$('wup').onclick = async () => {
+  const topic = $('wt').value, en = clean($('we').value), vi = clean($('wv').value), f = $('wi').files[0];
+  const id = 'k_' + slug(en);
+  if (!en || !vi) return say('Hãy nhập cả từ tiếng Anh và tiếng Việt');
+  if (id === 'k_') return say('Từ tiếng Anh cần có chữ cái hoặc số');
+  if (!f) return say('Chưa chọn hình');
+  $('wup').disabled = true;
+  try {
+    say('Đang đổi hình...');
+    await put('hoc/' + topic + '/' + id + '.bin', await toRgb565(f, 140, 140));
+    say('Đang cập nhật danh sách từ...');
+    const ws = (await readWords(topic)).filter((x) => x.file !== id);
+    ws.push({ file: id, en, vi });
+    await put('hoc/' + topic + '/tu_kho.txt', new Blob([wordsText(ws)], { type: 'text/plain' }));
+    say('Xong! Đã thêm "' + en + ' / ' + vi + '" vào ' + TOPICS[topic] + '. Rubi sẽ tự tải về khi có mạng.');
+    $('we').value = ''; $('wv').value = ''; $('wi').value = '';
+  } catch (e) { say('Lỗi: ' + (e.message || e)); }
+  $('wup').disabled = false; refresh();
 };
 </script></main></body></html>
