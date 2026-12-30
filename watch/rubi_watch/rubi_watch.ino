@@ -116,7 +116,24 @@ static size_t g_inN = 0;
 static volatile int g_remK = -1;        // viec trong thoi gian bieu dang nhac (0-7), -1 = khong co
 static volatile bool g_remNew = false;  // co loi nhac moi tu DevKit, vong lap chinh se hien len
 static uint32_t g_remAt = 0;
+// Ten bai nhac (khong dau) do DevKit gui khi dong ho xin: "NC" xoa, "N<i>|<ten>"
+static char g_mName[30][26];
+static volatile int g_mNameN = 0;
+static volatile bool g_mNameNew = false;
 static void xuLyDong(const char* l) {
+    if (l[0] == 'N') {
+        if (l[1] == 'C') { g_mNameN = 0; }
+        else {
+            int i = atoi(l + 1);
+            const char* p = strchr(l, '|');
+            if (p && i >= 0 && i < 30) {
+                strncpy(g_mName[i], p + 1, 25); g_mName[i][25] = 0;
+                if (i + 1 > g_mNameN) g_mNameN = i + 1;
+                g_mNameNew = true;
+            }
+        }
+        return;
+    }
     if (l[0] == 'R') {
         int k = atoi(l + 1);
         if (k >= 0 && k <= 7) { g_remK = k; g_remNew = true; }
@@ -314,7 +331,7 @@ static void touchPoll() {
 }
 
 // ---------------- Giao dien ----------------
-enum { P_HOME, P_MENU, P_DRIVE, P_MUSIC, P_STORY, P_LEARN, P_SET, P_TOUCH, P_OTA, P_SET2, P_LED, P_REMIND, P_DANCE };
+enum { P_HOME, P_MENU, P_DRIVE, P_MUSIC, P_STORY, P_LEARN, P_SET, P_TOUCH, P_OTA, P_SET2, P_LED, P_REMIND, P_DANCE, P_MLIST };
 static int g_page = P_HOME;
 static uint32_t g_lastTouchAt = 0;
 static int g_bright = 255;
@@ -928,6 +945,88 @@ static void drawDance() {
 }
 static bool danceStopHit(int px, int py) { return px >= 42 && px < 198 && py >= 110 && py < 172; }
 
+
+// ---------------- Trang nghe nhac (giong man hinh phat nhac cua Rubi): ten bai, truoc / phat-dung / sau, cong tac "Nhay theo nhac" ----------------
+static bool g_mPlaying = false, g_mDance = false;
+static int g_mPage = 0;
+static uint32_t g_mReqAt = 0;
+
+static const char* musicName(int i) { return (i >= 0 && i < g_mNameN && g_mName[i][0]) ? g_mName[i] : nullptr; }
+static void musicAskNames() {   // xin DevKit gui ten bai neu chua du (toi da 5 s mot lan)
+    if (g_musicN > 0 && g_mNameN < g_musicN && millis() - g_mReqAt > 5000) { g_mReqAt = millis(); sendCmd("Z"); }
+}
+static void wrap2(const char* s, int maxc, char* a, char* b) {   // chia ten thanh 2 dong (ngat o dau cach), dong 2 cat bot neu qua dai
+    a[0] = b[0] = 0;
+    int n = (int)strlen(s);
+    if (n <= maxc) { strcpy(a, s); return; }
+    int cut = maxc;
+    for (int i = maxc; i > maxc / 2; i--) if (s[i] == ' ') { cut = i; break; }
+    memcpy(a, s, cut); a[cut] = 0;
+    const char* r = s + cut; while (*r == ' ') r++;
+    int rn = (int)strlen(r);
+    if (rn <= maxc) strcpy(b, r);
+    else { memcpy(b, r, maxc - 2); b[maxc - 2] = 0; strcat(b, ".."); }
+}
+static void musicPlay(int idx) { g_mIdx = idx; sendCmdf("Cp%d", idx); g_mPlaying = true; }
+static void musicStop() {
+    if (g_mDance) { sendCmd("N0"); g_mDance = false; }
+    sendCmd("Chuy");
+    g_mPlaying = false;
+}
+static void drawMusic() {
+    gfx->fillScreen(C_BG);
+    drawTitle("NHAC");
+    int n = g_musicN;
+    if (n <= 0) { textCenter("Chua co bai", 120, 100, 2, C_DIM); drawBack(); return; }
+    if (g_mIdx >= n || g_mIdx < 0) g_mIdx = 0;
+    const char* nm = musicName(g_mIdx);
+    char l1[24] = "", l2[24] = "";
+    if (nm) wrap2(nm, 14, l1, l2); else snprintf(l1, sizeof(l1), "Bai %d", g_mIdx + 1);
+    textCenter(l1, 120, l2[0] ? 58 : 70, 2, C_TXT);
+    if (l2[0]) textCenter(l2, 120, 82, 2, C_TXT);
+    char b[16]; snprintf(b, sizeof(b), "%d / %d", g_mIdx + 1, n);
+    textCenter(b, 120, 108, 1, C_DIM);
+    // truoc
+    gfx->fillCircle(62, 146, 26, C_GREY);
+    gfx->fillRect(50, 136, 4, 20, C_TXT);
+    gfx->fillTriangle(74, 136, 74, 156, 58, 146, C_TXT);
+    // phat / dung
+    gfx->fillCircle(120, 146, 34, g_mPlaying ? C_BAD : C_ORANGE);
+    if (g_mPlaying) gfx->fillRect(108, 134, 24, 24, C_TXT);
+    else gfx->fillTriangle(112, 130, 112, 162, 136, 146, C_TXT);
+    // sau
+    gfx->fillCircle(178, 146, 26, C_GREY);
+    gfx->fillRect(184, 136, 4, 20, C_TXT);
+    gfx->fillTriangle(168, 136, 168, 156, 184, 146, C_TXT);
+    // cong tac nhay theo nhac
+    gfx->fillRoundRect(40, 184, 160, 22, 11, g_mDance ? C_OK : C_GREY);
+    textCenter(g_mDance ? "NHAY THEO NHAC: BAT" : "NHAY THEO NHAC: TAT", 120, 195, 1, C_TXT);
+    drawBack();
+}
+static void drawMList() {
+    gfx->fillScreen(C_BG);
+    drawTitle("CHON BAI");
+    int n = g_musicN, pages = (n + 3) / 4;
+    if (g_mPage >= pages) g_mPage = 0;
+    for (int r = 0; r < 4; r++) {
+        int i = g_mPage * 4 + r;
+        if (i >= n) break;
+        int y = 40 + r * 38;
+        gfx->fillRoundRect(26, y, 188, 34, 10, i == g_mIdx ? C_ORANGE : C_GREY);
+        const char* nm = musicName(i);
+        char t[20];
+        if (nm) { strncpy(t, nm, 14); t[14] = 0; } else snprintf(t, sizeof(t), "Bai %d", i + 1);
+        textCenter(t, 120, y + 17, 2, C_TXT);
+    }
+    if (pages > 1) {
+        gfx->fillTriangle(86, 190, 86, 210, 70, 200, C_TXT);
+        gfx->fillTriangle(154, 190, 154, 210, 170, 200, C_TXT);
+        char b[12]; snprintf(b, sizeof(b), "%d/%d", g_mPage + 1, pages);
+        textCenter(b, 120, 200, 1, C_DIM);
+    }
+    drawBack();
+}
+
 static void drawSet() {
     gfx->fillScreen(C_BG);
     drawTitle("CAI DAT");
@@ -992,7 +1091,8 @@ static void drawPage() {
         case P_HOME:  drawHome(); break;
         case P_MENU:  drawMenu(); break;
         case P_DRIVE: drawDrive(); break;
-        case P_MUSIC: drawPicker("NHAC", "bai", g_mIdx, g_musicN, C_ORANGE); break;
+        case P_MUSIC: drawMusic(); break;
+        case P_MLIST: drawMList(); break;
         case P_STORY: drawPicker("TRUYEN", "truyen", g_sIdx, g_storyN, C_TEAL); break;
         case P_LEARN: drawLearn(); break;
         case P_SET:   drawSet(); break;
@@ -1007,6 +1107,7 @@ static void gotoPage(int p) {
     if (g_aod) { g_aod = false; g_bright = 255; setBacklight(255); }
     g_page = p;
     g_drvActive = false;
+    if (p == P_MUSIC || p == P_MLIST) musicAskNames();
     drawPage();
     if (p == P_MENU) g_menuOpenAt = millis();
 }
@@ -1277,7 +1378,39 @@ static void onTouch(int ev, int x, int y) {
                 case 1: gotoPage(P_TOUCH); break;
             }
             break;
-        case P_MUSIC:
+        case P_MUSIC: {
+            if (ev != 1) break;
+            if (backHit(x, y)) { gotoPage(P_MENU); break; }
+            int n = g_musicN;
+            if (n <= 0) break;
+            if (y >= 40 && y < 122) { gotoPage(P_MLIST); break; }                          // cham ten bai: mo danh sach
+            int dy = y - 146, dx;
+            dx = x - 62;  if (dx * dx + dy * dy <= 30 * 30) { g_mIdx = (g_mIdx + n - 1) % n; if (g_mPlaying) musicPlay(g_mIdx); drawPage(); break; }
+            dx = x - 178; if (dx * dx + dy * dy <= 30 * 30) { g_mIdx = (g_mIdx + 1) % n; if (g_mPlaying) musicPlay(g_mIdx); drawPage(); break; }
+            dx = x - 120;
+            if (dx * dx + dy * dy <= 38 * 38) { if (g_mPlaying) musicStop(); else musicPlay(g_mIdx); drawPage(); break; }
+            if (y >= 180 && y < 210 && x >= 36 && x < 204) {   // nhay theo nhac
+                if (g_mPlaying) { g_mDance = !g_mDance; sendCmd(g_mDance ? "M1" : "M0"); }
+                else { g_mDance = true; g_mPlaying = true; sendCmd("N1"); }                     // chua co nhac: phat bai ngau nhien va nhay
+                drawPage();
+            }
+            break;
+        }
+        case P_MLIST: {
+            if (ev != 1) break;
+            if (backHit(x, y)) { gotoPage(P_MUSIC); break; }
+            int n = g_musicN, pages = (n + 3) / 4;
+            if (y >= 40 && y < 192 && x >= 26 && x < 214) {
+                int r = (y - 40) / 38, i = g_mPage * 4 + r;
+                if (r < 4 && i < n) { musicPlay(i); gotoPage(P_MUSIC); }
+                break;
+            }
+            if (pages > 1 && y >= 184 && y < 218) {
+                if (x < 110) { g_mPage = (g_mPage + pages - 1) % pages; drawPage(); }
+                else if (x > 130) { g_mPage = (g_mPage + 1) % pages; drawPage(); }
+            }
+            break;
+        }
         case P_STORY: {
             if (ev != 1) break;
             bool music = (g_page == P_MUSIC);
@@ -1542,6 +1675,10 @@ void loop() {
         if (st != lastState || g_robotPct != lastPct || bp != lastBatt) { lastState = st; lastPct = g_robotPct; lastBatt = bp; drawHomeStatus(); }
     }
     // 15 giay khong cham o menu/trang con thi tu quay ve mat dong ho (khong ap dung luc dang keo lai xe, luc cap nhat)
+    if (g_mNameNew) {   // vua nhan ten bai tu DevKit: ve lai neu dang o trang nhac
+        g_mNameNew = false;
+        if (g_page == P_MUSIC || g_page == P_MLIST) drawPage();
+    }
     if (g_remNew) {   // DevKit nhac viec: hien man hinh "DEN GIO ..." va cho be bam XONG (toi da 10 phut)
         g_remNew = false;
         g_remAt = now | 1;
