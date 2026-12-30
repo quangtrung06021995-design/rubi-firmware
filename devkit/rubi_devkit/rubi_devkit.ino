@@ -910,6 +910,9 @@ void followTick() {   // goi moi 10 ms
     g_theo_bao = false;
     int base = DI_THEO_PCT;
     int d = g_tof_mm;                 // 9999 = khong thay gi trong tam ToF
+    // ToF truoc co luc doc co dinh ~10-12 cm trong khi sieu am giua thay vat o xa hon (vo robot phan xa): lay so xa hon cua hai cam bien
+    // de khong dung nham; viec chan <5 cm va cham o 5-12 cm van do ToF phu trach rieng
+    if (g_us_at != 0 && millis() - g_us_at < 1000 && g_us_mm[1] < 9999 && g_us_mm[1] > d) d = g_us_mm[1];
     if (d <= DI_THEO_DUNG_MM) { g_target[0] = g_target[1] = 0; g_theo_dang = true; g_theo_ly = 3; return; }
     if (d <= DI_THEO_GAN_MM) base = (DI_THEO_PCT * 3) / 4;
     g_theo_ly = 4;
