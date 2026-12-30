@@ -314,7 +314,7 @@ static void touchPoll() {
 }
 
 // ---------------- Giao dien ----------------
-enum { P_HOME, P_MENU, P_DRIVE, P_MUSIC, P_STORY, P_LEARN, P_SET, P_TOUCH, P_OTA, P_SET2, P_LED, P_REMIND };
+enum { P_HOME, P_MENU, P_DRIVE, P_MUSIC, P_STORY, P_LEARN, P_SET, P_TOUCH, P_OTA, P_SET2, P_LED, P_REMIND, P_DANCE };
 static int g_page = P_HOME;
 static uint32_t g_lastTouchAt = 0;
 static int g_bright = 255;
@@ -914,6 +914,20 @@ static void drawLearn() {
     drawBack();
 }
 
+// Trang "Nhay": nhay mua, nhay theo nhac va nut DUNG to (truoc day cham o nhay la chay luon, khong co cach tat)
+static void drawDance() {
+    gfx->fillScreen(C_BG);
+    drawTitle("NHAY");
+    drawTile(0, ICON_DANCE, 0);
+    drawTile(1, ICON_MUSIC, 0, 0, 'D');
+    textCenter("NHAY MUA", 80, 99, 1, C_DIM);
+    textCenter("THEO NHAC", 160, 99, 1, C_DIM);
+    gfx->fillRoundRect(52, 116, 136, 50, 12, C_BAD);
+    textCenter("DUNG", 120, 141, 3, C_TXT);
+    drawBack();
+}
+static bool danceStopHit(int px, int py) { return px >= 42 && px < 198 && py >= 110 && py < 172; }
+
 static void drawSet() {
     gfx->fillScreen(C_BG);
     drawTitle("CAI DAT");
@@ -983,6 +997,7 @@ static void drawPage() {
         case P_LEARN: drawLearn(); break;
         case P_SET:   drawSet(); break;
         case P_LED:   drawLedPage(); break;
+        case P_DANCE: drawDance(); break;
         case P_TOUCH: drawTouchTest(); break;
         case P_REMIND: drawRemind(); break;
     }
@@ -1210,7 +1225,7 @@ static void onTouch(int ev, int x, int y) {
                     case M_MATH: gotoPage(P_LEARN); break;
                     case M_ENGLISH: sendCmd("Cen"); break;
                     case M_DRIVE: gotoPage(P_DRIVE); break;
-                    case M_DANCE: sendCmd("A"); break;
+                    case M_DANCE: gotoPage(P_DANCE); break;
                     case M_SLEEP: sendCmd("Csleep"); break;
                     case M_FOLLOW: g_follow = !g_follow; menuDrawTiles(); break;
                     case M_LED: gotoPage(P_LED); break;
@@ -1243,6 +1258,15 @@ static void onTouch(int ev, int x, int y) {
                 case 3: g_ledColor = (g_ledColor + 1) % 5; sendCmdf("Y%d,%d", g_ledColor, g_ledEff); drawLedPage(); break;
                 case 4: g_ledEff = g_ledEff ? 0 : 1; sendCmdf("Y%d,%d", g_ledColor, g_ledEff); drawLedPage(); break;
                 case 5: g_ledMask = (g_ledMask & 15) ? 0 : 15; sendCmdf("E%d", g_ledMask); drawLedPage(); break;
+            }
+            break;
+        case P_DANCE:
+            if (ev != 1) break;
+            if (backHit(x, y)) { gotoPage(P_MENU); break; }
+            if (danceStopHit(x, y)) { sendCmd("N0"); sendCmd("Chuy"); sendCmd("X"); break; }   // tat nhay mua, nhay theo nhac va nhac dang phat
+            switch (tileHit(2, x, y)) {
+                case 0: sendCmd("A"); break;
+                case 1: sendCmd("N1"); break;
             }
             break;
         case P_SET:

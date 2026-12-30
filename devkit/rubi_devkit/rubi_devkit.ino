@@ -1663,6 +1663,13 @@ void bleLenh(const char* m) {
         tbXong();
     } else if (k == 'A') {
         if (!g_pin_thap) nhayBat();
+    } else if (k == 'N') {   // dong ho: N1 = nhay theo nhac (phat bai ngau nhien neu chua co nhac), N0 = tat va dung nhac (giong nut tren web)
+        bool on = s.length() > 1 && s[1] == '1';
+        if (on && g_pin_thap) return;
+        bool truoc = g_nhacNhay;
+        nhacNhayDat(on);
+        if (on) Serial2.print("Cdm\n");
+        else if (truoc) Serial2.print("Cdo\n");
     } else if (k == 'C') {
         String c = s.substring(1);
         bool ok = c.length() >= 1 && c.length() <= 10;
