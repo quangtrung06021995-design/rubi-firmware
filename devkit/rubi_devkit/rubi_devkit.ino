@@ -901,8 +901,8 @@ void followTick() {   // goi moi 10 ms
         if (g_theo_dang) { g_target[0] = g_target[1] = 0; g_theo_dang = false; }
         return;
     }
-    if (!tofConSong()) {   // khong co ToF thi khong di theo
-        g_theo_ly = 2; (de khong dam vao be)
+    if (!tofConSong()) {   // khong co ToF thi khong di theo (de khong dam vao be)
+        g_theo_ly = 2;
         if (!g_theo_bao) { g_theo_bao = true; Serial.println("! Di theo: ToF truoc khong chay, robot dung yen"); }
         if (g_theo_dang) { g_target[0] = g_target[1] = 0; g_theo_dang = false; }
         return;
