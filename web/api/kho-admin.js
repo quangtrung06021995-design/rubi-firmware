@@ -1,6 +1,6 @@
 // Admin actions (password in the JSON body): list what is stored, delete a file or a whole folder, and keep the delete list.
 const { list, del, put } = require('@vercel/blob');
-const { okPassword, safeRel, PREFIX, DEL_PATH } = require('./_kho');
+const { passwordSet, okPassword, safeRel, PREFIX, DEL_PATH } = require('./_kho');
 
 async function listAll(prefix) {
   const out = [];
@@ -25,6 +25,7 @@ async function readDel() {
 module.exports = async (req, res) => {
   try {
     const b = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    if (!passwordSet()) return res.status(500).json({ error: 'Trên Vercel chưa đặt biến ADMIN_PASSWORD (Settings > Environment Variables), rồi Redeploy' });
     if (!okPassword(b.password)) return res.status(403).json({ error: 'Sai mật khẩu' });
     if (b.action === 'list') {
       const blobs = await listAll(PREFIX);
@@ -54,6 +55,7 @@ module.exports = async (req, res) => {
     }
     res.status(400).json({ error: 'action?' });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
+    const m = String(e.message || e);
+    res.status(500).json({ error: /token/i.test(m) ? 'Trên Vercel chưa tạo kho lưu trữ Blob (Storage > Create > Blob, nối với dự án rồi Redeploy)' : m });
   }
 };

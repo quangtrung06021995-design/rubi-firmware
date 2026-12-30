@@ -16,4 +16,6 @@ function safeRel(p) {
   return p.split('/').every((seg) => seg.length > 0 && seg.length <= 80 && !seg.startsWith('.') && /^[A-Za-z0-9 _().,'+&-]+$/.test(seg));
 }
 
-module.exports = { okPassword, safeRel, PREFIX: 'kho/', DEL_PATH: 'meta/del.json' };
+function passwordSet() { return !!process.env.ADMIN_PASSWORD; }
+
+module.exports = { passwordSet, okPassword, safeRel, PREFIX: 'kho/', DEL_PATH: 'meta/del.json' };

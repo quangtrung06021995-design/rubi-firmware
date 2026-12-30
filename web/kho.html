@@ -70,7 +70,8 @@ button.del{background:var(--bad);padding:6px 10px;margin:0}
 </div>
 
 <script type="module">
-import { upload } from 'https://esm.sh/@vercel/blob@1.1.1/client';
+let upload = null;   // loaded from esm.sh; if that fails the page still opens and says so when a file is sent
+const uploadReady = import('https://esm.sh/@vercel/blob@1.1.1/client').then((m) => { upload = m.upload; }).catch(() => {});
 const $ = (id) => document.getElementById(id);
 let PW = '';
 try { PW = sessionStorage.getItem('kho_pw') || ''; } catch (e) {}
@@ -124,7 +125,9 @@ async function toRgb565(file, W = 320, H = 240) {
   return new Blob([out], { type: 'application/octet-stream' });
 }
 
-function put(path, blob) {
+async function put(path, blob) {
+  if (!upload) await uploadReady;
+  if (!upload) throw new Error('Trình duyệt không tải được thư viện gửi file (esm.sh). Tắt chặn quảng cáo hoặc VPN rồi tải lại trang');
   return upload('kho/' + path, blob, { access: 'public', handleUploadUrl: '/api/kho-token', clientPayload: PW, multipart: blob.size > 8 * 1048576, contentType: blob.type || 'application/octet-stream' });
 }
 

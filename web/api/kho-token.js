@@ -1,6 +1,6 @@
 // Gives the admin page a short-lived upload permission (files go straight from the browser to the store).
 const { handleUpload } = require('@vercel/blob/client');
-const { okPassword, safeRel, PREFIX } = require('./_kho');
+const { passwordSet, okPassword, safeRel, PREFIX } = require('./_kho');
 
 module.exports = async (req, res) => {
   try {
@@ -9,6 +9,8 @@ module.exports = async (req, res) => {
       body,
       request: req,
       onBeforeGenerateToken: async (pathname, clientPayload) => {
+        if (!passwordSet()) throw new Error('Trên Vercel chưa đặt biến ADMIN_PASSWORD');
+        if (!process.env.BLOB_READ_WRITE_TOKEN) throw new Error('Trên Vercel chưa tạo kho lưu trữ Blob (Storage > Create > Blob, nối với dự án rồi Redeploy)');
         if (!okPassword(clientPayload)) throw new Error('Sai mật khẩu');
         if (!pathname.startsWith(PREFIX) && pathname !== 'meta/del.json') throw new Error('Sai đường dẫn');
         if (pathname.startsWith(PREFIX) && !safeRel(pathname.slice(PREFIX.length))) throw new Error('Tên không hợp lệ');
