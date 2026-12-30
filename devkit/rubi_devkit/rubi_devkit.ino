@@ -889,17 +889,20 @@ const int DI_THEO_DUNG_MM = 300;      // cach be khoang 30 cm thi dung lai
 const int DI_THEO_GAN_MM = 500;       // 30-50 cm: di cham hon
 bool g_theo_dang = false;             // chinh chuong trinh di theo dang giu motor
 bool g_theo_bao = false;
+int g_theo_ly = 0;                    // ly do hien tai (hien tren web): 0 khong thay dong ho, 1 co lenh khac dang lai, 2 ToF khong chay, 3 be < 30 cm nen dung, 4 dang di theo
 
 void followTick() {   // goi moi 10 ms
     bool tr = irThay(0), ph = irThay(1), gi = CO_MAT_GIUA && irThay(2);
     bool thay = tr || ph || gi;
     bool nhuong = (g_cmd_deadline != 0) || g_nhay || g_upd_ds || g_pin_thap;   // co lenh khac dang lai
-    if (nhuong) { g_theo_dang = false; return; }
+    if (nhuong) { g_theo_dang = false; g_theo_ly = thay ? 1 : 0; return; }
     if (!thay) {
+        g_theo_ly = 0;
         if (g_theo_dang) { g_target[0] = g_target[1] = 0; g_theo_dang = false; }
         return;
     }
-    if (!tofConSong()) {   // khong co ToF thi khong di theo (de khong dam vao be)
+    if (!tofConSong()) {   // khong co ToF thi khong di theo
+        g_theo_ly = 2; (de khong dam vao be)
         if (!g_theo_bao) { g_theo_bao = true; Serial.println("! Di theo: ToF truoc khong chay, robot dung yen"); }
         if (g_theo_dang) { g_target[0] = g_target[1] = 0; g_theo_dang = false; }
         return;
@@ -907,8 +910,9 @@ void followTick() {   // goi moi 10 ms
     g_theo_bao = false;
     int base = DI_THEO_PCT;
     int d = g_tof_mm;                 // 9999 = khong thay gi trong tam ToF
-    if (d <= DI_THEO_DUNG_MM) { g_target[0] = g_target[1] = 0; g_theo_dang = true; return; }
+    if (d <= DI_THEO_DUNG_MM) { g_target[0] = g_target[1] = 0; g_theo_dang = true; g_theo_ly = 3; return; }
     if (d <= DI_THEO_GAN_MM) base = (DI_THEO_PCT * 3) / 4;
+    g_theo_ly = 4;
     int l = base, r = base;
     if (tr && !ph && !gi) { l = base / 3; }          // be o ben trai: banh trai cham lai
     else if (ph && !tr && !gi) { r = base / 3; }     // be o ben phai: banh phai cham lai
@@ -1250,7 +1254,7 @@ void webStatus() {
                "\",\"ssid\":\"" + g_ssid + "\",\"rssi\":" + String(WiFi.RSSI()) + updJson() + phienBanJson() + sdJson() +
                ",\"bat_mv\":" + String((int)g_bat_mv) + ",\"sac\":" + String(g_sac ? 1 : 0) + ",\"sref\":" + String((int)g_bat_ref) + tgJson() + toanJson() + ",\"rk\":" + (g_rkey.length() ? "true" : "false") + ",\"rd\":" + (g_laiTuXaCamBienOk ? "50" : "30") + ",\"rko\":" + (g_rkoff ? "true" : "false") +
                ",\"led\":" + String(g_ledMask) + ",\"lc\":" + String(g_ledColor) +
-               ",\"tof\":" + String(g_tof_ok ? (tofConSong() ? g_tof_mm : 9998) : -1) + ",\"irc\":[" + String(g_ir[0].canh_dem) + "," + String(g_ir[1].canh_dem) + "],\"irk\":[" + String(g_ir[0].khung_dem) + "," + String(g_ir[1].khung_dem) + "],\"irl\":" + String(irThay(0) ? 1 : 0) + ",\"irr\":" + String(irThay(1) ? 1 : 0) + ",\"tgt\":" + String(tofGan() ? 1 : 0) +
+               ",\"tof\":" + String(g_tof_ok ? (tofConSong() ? g_tof_mm : 9998) : -1) + ",\"ft\":" + String(g_theo_ly) + ",\"irc\":[" + String(g_ir[0].canh_dem) + "," + String(g_ir[1].canh_dem) + "],\"irk\":[" + String(g_ir[0].khung_dem) + "," + String(g_ir[1].khung_dem) + "],\"irl\":" + String(irThay(0) ? 1 : 0) + ",\"irr\":" + String(irThay(1) ? 1 : 0) + ",\"tgt\":" + String(tofGan() ? 1 : 0) +
                ",\"nn\":" + String(g_nhacNhay ? 1 : 0) + ",\"nb\":" + String(nhacDangPhat() ? 1 : 0) + ",\"lmax\":" + String((unsigned)(g_loopMax > g_loopMaxPrev ? g_loopMax : g_loopMaxPrev)) + ",\"us\":" + String((g_us_at != 0 && millis() - g_us_at < 3000) ? 1 : 0) + ",\"usl\":" + String(g_us_mm[0]) + ",\"usm\":" + String(g_us_mm[1]) + ",\"usr\":" + String(g_us_mm[2]) +
                ((g_c3_at != 0 && millis() - g_c3_at < 120000) ? String(",\"c3v\":\"") + g_c3_v + "\"" : String("")) +
                ",\"l\":" + String(A_LA_BANH_TRAI ? g_cmd[0] : g_cmd[1]) +
