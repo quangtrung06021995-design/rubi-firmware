@@ -413,7 +413,9 @@ void sacDat(bool on) {
 }
 
 // moi giay mot lan (sau khi do duoc dien ap)
+uint32_t g_sac_test_den = 0;     // nut "Thu den bao sac" tren web: ep den nguc hien vach pin ~12 s (khong can do duoc dien ap)
 void sacCapNhat(uint32_t now) {
+    if ((int32_t)(g_sac_test_den - now) > 0) { Serial1.print("K2,0,1\n"); return; }
     if (g_bat_mv <= 4000) { sacDat(false); return; }   // chua noi module do pin
     bool chay = g_cmd[0] != 0 || g_cmd[1] != 0 || g_target[0] != 0 || g_target[1] != 0 || g_nhay || g_nhay_nhac;
     if (chay) { g_chay_luc = now; sacDat(false); g_sac_len = 0; return; }   // dang di chuyen = khong con o dock
@@ -1168,6 +1170,13 @@ void webLenh() {   // /api/lenh?c=<lenh> : chuyen lenh cho bo man hinh (sleep, c
     webJson("{\"ok\":true}");
 }
 
+void webSacTest() {   // /api/sactest : thu bo den, 3 den nguc hien vach pin (2 xanh + 1 nhap nhay) ~12 s
+    if (!webAuth()) { webTuChoi(); return; }
+    g_sac_test_den = millis() + 12000;
+    Serial1.print("K2,0,1\n");
+    webJson("{\"ok\":true}");
+}
+
 void webLed() {   // /api/led?m=<0-15>&c=<0-4>&e=<0|1> (thieu tham so nao thi giu nguyen); m: 1 nguc, 2 chan bun trai, 4 chan bun phai, 8 ang-ten
     if (!webAuth()) { webTuChoi(); return; }
     int m = g_web.hasArg("m") ? constrain(g_web.arg("m").toInt(), 0, 15) : -1;
@@ -1236,7 +1245,7 @@ void webStatus() {
     }
     String j = String("{\"ver\":\"") + FW_VERSION + "\",\"pin\":" + (g_pin.length() ? "true" : "false") + ",\"auth\":true,\"ip\":\"" + WiFi.localIP().toString() +
                "\",\"ssid\":\"" + g_ssid + "\",\"rssi\":" + String(WiFi.RSSI()) + updJson() + phienBanJson() + sdJson() +
-               ",\"bat_mv\":" + String((int)g_bat_mv) + ",\"sac\":" + String(g_sac ? 1 : 0) + tgJson() + toanJson() + ",\"rk\":" + (g_rkey.length() ? "true" : "false") + ",\"rd\":" + (g_laiTuXaCamBienOk ? "50" : "30") + ",\"rko\":" + (g_rkoff ? "true" : "false") +
+               ",\"bat_mv\":" + String((int)g_bat_mv) + ",\"sac\":" + String(g_sac ? 1 : 0) + ",\"sref\":" + String((int)g_bat_ref) + tgJson() + toanJson() + ",\"rk\":" + (g_rkey.length() ? "true" : "false") + ",\"rd\":" + (g_laiTuXaCamBienOk ? "50" : "30") + ",\"rko\":" + (g_rkoff ? "true" : "false") +
                ",\"led\":" + String(g_ledMask) + ",\"lc\":" + String(g_ledColor) +
                ",\"tof\":" + String(g_tof_ok ? (tofConSong() ? g_tof_mm : 9998) : -1) + ",\"irl\":" + String(irThay(0) ? 1 : 0) + ",\"irr\":" + String(irThay(1) ? 1 : 0) + ",\"tgt\":" + String(tofGan() ? 1 : 0) +
                ",\"nn\":" + String(g_nhacNhay ? 1 : 0) + ",\"nb\":" + String(nhacDangPhat() ? 1 : 0) + ",\"lmax\":" + String((unsigned)(g_loopMax > g_loopMaxPrev ? g_loopMax : g_loopMaxPrev)) + ",\"us\":" + String((g_us_at != 0 && millis() - g_us_at < 3000) ? 1 : 0) + ",\"usl\":" + String(g_us_mm[0]) + ",\"usm\":" + String(g_us_mm[1]) + ",\"usr\":" + String(g_us_mm[2]) +
@@ -1764,6 +1773,7 @@ void webBatDau() {
     g_web.on("/api/cam", HTTP_GET, webCam);
     g_web.on("/api/lenh", HTTP_GET, webLenh);
     g_web.on("/api/led", HTTP_GET, webLed);
+    g_web.on("/api/sactest", HTTP_GET, webSacTest);
     g_web.on("/api/login", HTTP_GET, webLogin);
     g_web.on("/api/status", HTTP_GET, webStatus);
     g_web.on("/api/tb", HTTP_GET, webTb);

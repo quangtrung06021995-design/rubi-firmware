@@ -38,6 +38,7 @@ function show(){var h=(location.hash||"#trang-chu").slice(1);if(views.indexOf(h)
  views.forEach(function(v){$("v-"+v).classList.toggle("on",v===h)});
  document.querySelectorAll(".drawer a").forEach(function(a){a.classList.toggle("on",a.dataset.v===h)});
  $("title").textContent=names[h];document.body.dataset.v=h;document.body.classList.remove("open");window.scrollTo(0,0);if(window.__rubiRemote)window.__rubiRemote(h==="xem-tu-xa")}
+document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("#sactest");if(t){if(!LIVE)return toast("Mở từ http://rubi.local để thử");api("/api/sactest").then(function(j){toast(j&&j.ok?"3 đèn ngực sẽ hiện vạch pin 12 giây":"Không gửi được lệnh")}).catch(function(){toast("Không gọi được Rubi")});return}});
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a){e.preventDefault();location.hash=a.getAttribute("href")}});
 addEventListener("hashchange",show);show();
 if(LIVE){if($("pinok"))$("pinok").onclick=tryPin;if($("pinin"))$("pinin").onkeydown=function(e){if(e.key==="Enter")tryPin()};
@@ -144,7 +145,7 @@ function render(){
  else{
   var mv=+s.bat_mv||0;
   if(mv>2000){var p=Math.max(0,Math.min(100,Math.round((mv-6000)/24)));
-   setCard("cpin","Pin",'<div class="big">'+p+'%</div><div class="bar"><i style="width:'+p+'%"></i></div>'+stat("Điện áp",(mv/1000).toFixed(2).replace(".",",")+" V")+stat("Sạc",s.sac?"Đang sạc (đèn ngực hiện vạch pin)":"Không sạc")+note("Phần trăm là ước lượng theo điện áp của bộ pin 2S."))}
+   setCard("cpin","Pin",'<div class="big">'+p+'%</div><div class="bar"><i style="width:'+p+'%"></i></div>'+stat("Điện áp",(mv/1000).toFixed(2).replace(".",",")+" V")+stat("Sạc",s.sac?"Đang sạc (đèn ngực hiện vạch pin)":"Không sạc")+(s.sref>4000?stat("Mức nghỉ để so",(s.sref/1000).toFixed(2).replace(".",",")+" V · chênh "+((mv-s.sref)/1000).toFixed(2).replace(".",",")+" V (cần ≥ 0,18 V để nhận ra đang sạc)"):"")+'<p><button class="btn ghost" id="sactest" type="button">Thử đèn báo sạc (12 giây)</button></p>'+note("Phần trăm là ước lượng theo điện áp của bộ pin 2S."))}
   else setCard("cpin","Pin",note("Chưa đo được điện áp pin."));
   setCard("cnet","Mạng",stat("Wi-Fi",s.ssid||"—")+stat("Tín hiệu",(s.rssi!=null?s.rssi+" dBm":"—"))+stat("Địa chỉ",s.ip||"—"));
   setCard("csen","Bánh xe",stat("Bánh trái",(s.l!=null?s.l+"%":"—"))+stat("Bánh phải",(s.r!=null?s.r+"%":"—"))+stat("Lỗi motor",s.fault?"Có lỗi":"Không")+stat("Cảm biến trước",(s.tof==null?"—":(s.tof<0?"Không thấy cảm biến":(s.tof>=8000?"Không thấy vật (xa)":(s.tof/10).toFixed(1)+" cm"))))+(s.tgt?note("Vật quá gần phía trước (dưới 5 cm): Rubi KHÔNG cho tiến."):note("Dưới 5 cm: không cho tiến. Từ 5 đến 12 cm: chạy chậm."))+stat("Mắt IR trái / phải",(s.irl?"Thấy":"Không")+" / "+(s.irr?"Thấy":"Không"))+stat("Nhảy theo nhạc",s.nn==null?"—":(s.nn?"Bật":"Tắt")+" · "+(s.nb?"đang nghe nhịp nhạc":"chưa nghe thấy nhịp"))+stat("Siêu âm trái / giữa / phải",!s.us?"Chưa nhận số từ bo đèn":[s.usl,s.usm,s.usr].map(function(v){return v>=9999?"—":(v/10).toFixed(0)+" cm"}).join(" / "))+stat("Độ trễ lớn nhất của bo bánh xe",s.lmax==null?"—":s.lmax+" ms")+note("Độ trễ dưới 150 ms là tốt. Trên 500 ms: bo bị chặn một lúc nên lệnh lái đến chậm.")+note("Siêu âm: đưa tay trước từng mắt (cách 10–30 cm), số phải đổi theo. \"—\" là không thấy vật."));
