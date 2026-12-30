@@ -258,6 +258,8 @@ struct IrMat {
     volatile uint16_t bits;
     volatile uint32_t t_canh;         // micros canh truoc
     volatile uint32_t thay_luc;       // millis luc nhan duoc khung hop le (0 = chua)
+    volatile uint32_t canh_dem;       // dem moi canh nhan duoc (kiem tra mat co thay song hong ngoai khong)
+    volatile uint32_t khung_dem;      // dem khung dung ma dong ho
 };
 IrMat g_ir[3] = {{(uint8_t)PIN_IR_TRAI, 0, 0, 0, 0, 0}, {(uint8_t)PIN_IR_PHAI, 0, 0, 0, 0, 0}, {(uint8_t)PIN_IR_GIUA, 0, 0, 0, 0, 0}};
 
@@ -265,6 +267,7 @@ static inline void IRAM_ATTR irCanh(IrMat& m) {
     uint32_t t = micros();
     uint32_t dt = t - m.t_canh;
     m.t_canh = t;
+    m.canh_dem++;
     bool thap = gpio_get_level((gpio_num_t)m.chan) == 0;
     if (thap) {                                   // canh xuong: bat dau mark, dt = do dai space truoc do
         if (m.st == 1) { m.st = (dt > 1000 && dt < 2100) ? 2 : 0; m.nbit = 0; m.bits = 0; }
@@ -278,7 +281,7 @@ static inline void IRAM_ATTR irCanh(IrMat& m) {
             if (dt > 350 && dt < 950) {
                 if (m.nbit == 16) {
                     uint8_t a = (uint8_t)(m.bits >> 8), b = (uint8_t)(m.bits & 0xFF);
-                    if (a == IR_ID_DONG_HO && (uint8_t)(a ^ b) == 0xFF) m.thay_luc = dauGio();
+                    if (a == IR_ID_DONG_HO && (uint8_t)(a ^ b) == 0xFF) { m.thay_luc = dauGio(); m.khung_dem++; }
                     m.st = 0;
                 } else m.st = 3;
             } else m.st = 0;
@@ -1247,7 +1250,7 @@ void webStatus() {
                "\",\"ssid\":\"" + g_ssid + "\",\"rssi\":" + String(WiFi.RSSI()) + updJson() + phienBanJson() + sdJson() +
                ",\"bat_mv\":" + String((int)g_bat_mv) + ",\"sac\":" + String(g_sac ? 1 : 0) + ",\"sref\":" + String((int)g_bat_ref) + tgJson() + toanJson() + ",\"rk\":" + (g_rkey.length() ? "true" : "false") + ",\"rd\":" + (g_laiTuXaCamBienOk ? "50" : "30") + ",\"rko\":" + (g_rkoff ? "true" : "false") +
                ",\"led\":" + String(g_ledMask) + ",\"lc\":" + String(g_ledColor) +
-               ",\"tof\":" + String(g_tof_ok ? (tofConSong() ? g_tof_mm : 9998) : -1) + ",\"irl\":" + String(irThay(0) ? 1 : 0) + ",\"irr\":" + String(irThay(1) ? 1 : 0) + ",\"tgt\":" + String(tofGan() ? 1 : 0) +
+               ",\"tof\":" + String(g_tof_ok ? (tofConSong() ? g_tof_mm : 9998) : -1) + ",\"irc\":[" + String(g_ir[0].canh_dem) + "," + String(g_ir[1].canh_dem) + "],\"irk\":[" + String(g_ir[0].khung_dem) + "," + String(g_ir[1].khung_dem) + "],\"irl\":" + String(irThay(0) ? 1 : 0) + ",\"irr\":" + String(irThay(1) ? 1 : 0) + ",\"tgt\":" + String(tofGan() ? 1 : 0) +
                ",\"nn\":" + String(g_nhacNhay ? 1 : 0) + ",\"nb\":" + String(nhacDangPhat() ? 1 : 0) + ",\"lmax\":" + String((unsigned)(g_loopMax > g_loopMaxPrev ? g_loopMax : g_loopMaxPrev)) + ",\"us\":" + String((g_us_at != 0 && millis() - g_us_at < 3000) ? 1 : 0) + ",\"usl\":" + String(g_us_mm[0]) + ",\"usm\":" + String(g_us_mm[1]) + ",\"usr\":" + String(g_us_mm[2]) +
                ((g_c3_at != 0 && millis() - g_c3_at < 120000) ? String(",\"c3v\":\"") + g_c3_v + "\"" : String("")) +
                ",\"l\":" + String(A_LA_BANH_TRAI ? g_cmd[0] : g_cmd[1]) +
