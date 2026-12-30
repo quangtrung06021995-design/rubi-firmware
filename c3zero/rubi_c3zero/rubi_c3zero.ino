@@ -36,6 +36,10 @@ const char* FW_VERSION    = "dev";   // GitHub Actions doi thanh 1.0.<so lan bui
 #define N_FL       6
 #define N_FR       6
 #define N_STRIP    (N_CHEST + N_FL + N_FR)
+// Thu tu that tren day (tu bo den di ra): chan bun PHAI (6) -> NGUC (3) -> chan bun TRAI (6)
+#define CH_FIRST   N_FR                 // chi so den nguc dau tien
+#define FL_FIRST   (N_FR + N_CHEST)     // chi so den chan bun trai dau tien
+static inline int segOf(int i) { return i < N_FR ? 2 : (i < FL_FIRST ? 0 : 1); }   // 0 nguc, 1 chan bun trai, 2 chan bun phai
 
 // Neu mau hien sai (vd. do thanh xanh la) doi NEO_GRB thanh NEO_RGB cho day tuong ung
 Adafruit_NeoPixel ant(N_ANT, PIN_ANT, NEO_RGB + NEO_KHZ800);   // APA106 nhan mau theo thu tu R-G-B (khac WS2812B la G-R-B), nen dung NEO_RGB
@@ -139,22 +143,21 @@ void render(uint32_t now) {
     ant.show();
     bool chg = (int32_t)(g_chgUntil - now) > 0;
     for (int i = 0; i < N_STRIP; i++) {
-        if (chg && i < N_CHEST) {   // den nguc = vach pin
+        if (chg && segOf(i) == 0) {   // den nguc = vach pin
             const uint8_t* q = CHG_COL[g_chgColor];
-            bool lit2 = i < g_chgN || (i == g_chgN && g_chgBlink && ((now / 600) % 2 == 0));
+            int k = i - CH_FIRST;   // 0..2 trong cum nguc
+            bool lit2 = k < g_chgN || (k == g_chgN && g_chgBlink && ((now / 600) % 2 == 0));
             strip.setPixelColor(i, lit2 ? strip.Color(q[0], q[1], q[2]) : 0);
             continue;
         }
         bool on = false;
-        if (i < N_CHEST) on = g_mask & 1;
-        else if (i < N_CHEST + N_FL) on = g_mask & 2;
-        else on = g_mask & 4;
+        { int sg = segOf(i); on = (sg == 0) ? (g_mask & 1) : (sg == 1) ? (g_mask & 2) : (g_mask & 4); }
         if (music) {
             uint32_t c = 0;
             if (on) {
                 c = strip.gamma32(strip.ColorHSV((uint16_t)(hue + i * 1800u)));
-                if (i >= N_CHEST) {   // hai ben bun xe sang luan phien theo nhip, ben kia dim
-                    int side = (i < N_CHEST + N_FL) ? 0 : 1;
+                if (segOf(i) != 0) {   // hai ben bun xe sang luan phien theo nhip, ben kia dim
+                    int side = (segOf(i) == 1) ? 0 : 1;
                     if ((int)(g_beatN & 1) != side) c = scaleRgb(c, 0.3f);
                 }
             }
