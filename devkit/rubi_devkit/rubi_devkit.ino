@@ -889,18 +889,44 @@ const int DI_THEO_DUNG_MM = 300;      // cach be khoang 30 cm thi dung lai
 const int DI_THEO_GAN_MM = 500;       // 30-50 cm: di cham hon
 bool g_theo_dang = false;             // chinh chuong trinh di theo dang giu motor
 bool g_theo_bao = false;
-int g_theo_ly = 0;                    // ly do hien tai (hien tren web): 0 khong thay dong ho, 1 co lenh khac dang lai, 2 ToF khong chay, 3 be < 30 cm nen dung, 4 dang di theo
+int g_theo_ly = 0;                    // ly do hien tai (hien tren web): 0 khong thay dong ho, 1 co lenh khac dang lai, 2 ToF khong chay, 3 be < 30 cm nen dung, 4 dang di theo, 5 mat dong ho nen dang xoay tim
+
+// Do huong be: dem khung dung ma dong ho moi mat (trung binh truot ~0,5 s); mat nao nhan nhieu khung hon thi be lech ve phia do.
+// b = (phai - trai) / (phai + trai) trong [-1, 1]: gan 0 = be o chinh dien, +1 = be hoan toan ben phai, -1 = ben trai.
+float g_theo_diem[2] = {0, 0};
+uint32_t g_theo_khung_truoc[2] = {0, 0};
+int g_theo_huong = 0;                 // -1 trai, +1 phai: phia be bien mat gan nhat (de xoay di tim)
+uint32_t g_theo_thay_luc = 0;         // luc cuoi thay dong ho
+const int DI_THEO_XOAY_PCT = 32;      // toc do xoay tai cho khi be lech nhieu / khi di tim
+const uint32_t DI_THEO_TIM_MS = 3500; // mat dong ho thi xoay tim ve phia cu toi da bay nhieu ms
+const float DI_THEO_LECH_NHO = 0.25f; // |b| < ngay -> di thang
+const float DI_THEO_LECH_LON = 0.60f; // |b| >= ngay -> xoay tai cho, khong tien
 
 void followTick() {   // goi moi 10 ms
+    for (int i = 0; i < 2; i++) {   // diem huong: +1 moi khung nhan duoc, giam dan
+        uint32_t k = g_ir[i].khung_dem;
+        g_theo_diem[i] = g_theo_diem[i] * 0.98f + (float)(k - g_theo_khung_truoc[i]);
+        g_theo_khung_truoc[i] = k;
+    }
     bool tr = irThay(0), ph = irThay(1), gi = CO_MAT_GIUA && irThay(2);
     bool thay = tr || ph || gi;
     bool nhuong = (g_cmd_deadline != 0) || g_nhay || g_upd_ds || g_pin_thap;   // co lenh khac dang lai
     if (nhuong) { g_theo_dang = false; g_theo_ly = thay ? 1 : 0; return; }
+    uint32_t now = millis();
     if (!thay) {
+        // vua mat dong ho (be quay di / ra ngoai tam mat): xoay tai cho ve phia cu thay be lan cuoi, toi da vai giay
+        if (g_theo_thay_luc != 0 && g_theo_huong != 0 && (now - g_theo_thay_luc) < DI_THEO_TIM_MS) {
+            int p = g_theo_huong * DI_THEO_XOAY_PCT;
+            g_theo_ly = 5; g_theo_dang = true;
+            datToc(0, A_LA_BANH_TRAI ? p : -p);
+            datToc(1, A_LA_BANH_TRAI ? -p : p);
+            return;
+        }
         g_theo_ly = 0;
         if (g_theo_dang) { g_target[0] = g_target[1] = 0; g_theo_dang = false; }
         return;
     }
+    g_theo_thay_luc = now;
     if (!tofConSong()) {   // khong co ToF thi khong di theo (de khong dam vao be)
         g_theo_ly = 2;
         if (!g_theo_bao) { g_theo_bao = true; Serial.println("! Di theo: ToF truoc khong chay, robot dung yen"); }
@@ -913,12 +939,32 @@ void followTick() {   // goi moi 10 ms
     // ToF truoc co luc doc co dinh ~10-12 cm trong khi sieu am giua thay vat o xa hon (vo robot phan xa): lay so xa hon cua hai cam bien
     // de khong dung nham; viec chan <5 cm va cham o 5-12 cm van do ToF phu trach rieng
     if (g_us_at != 0 && millis() - g_us_at < 1000 && g_us_mm[1] < 9999 && g_us_mm[1] > d) d = g_us_mm[1];
-    if (d <= DI_THEO_DUNG_MM) { g_target[0] = g_target[1] = 0; g_theo_dang = true; g_theo_ly = 3; return; }
+    // huong be
+    float tong = g_theo_diem[0] + g_theo_diem[1];
+    float b = 0;
+    if (tong >= 0.3f) b = (g_theo_diem[1] - g_theo_diem[0]) / tong;
+    else if (tr && !ph) b = -1; else if (ph && !tr) b = 1;
+    float ab = fabsf(b);
+    if (ab >= DI_THEO_LECH_NHO) g_theo_huong = b > 0 ? 1 : -1;
+    if (d <= DI_THEO_DUNG_MM) {   // be da o gan: dung tien, nhung van quay mat ve phia be neu be lech nhieu
+        g_theo_dang = true; g_theo_ly = 3;
+        if (ab >= DI_THEO_LECH_LON) {
+            int p = (b > 0 ? 1 : -1) * DI_THEO_XOAY_PCT;
+            datToc(0, A_LA_BANH_TRAI ? p : -p);
+            datToc(1, A_LA_BANH_TRAI ? -p : p);
+        } else g_target[0] = g_target[1] = 0;
+        return;
+    }
     if (d <= DI_THEO_GAN_MM) base = (DI_THEO_PCT * 3) / 4;
     g_theo_ly = 4;
     int l = base, r = base;
-    if (tr && !ph && !gi) { l = base / 3; }          // be o ben trai: banh trai cham lai
-    else if (ph && !tr && !gi) { r = base / 3; }     // be o ben phai: banh phai cham lai
+    if (ab >= DI_THEO_LECH_LON) {   // be lech nhieu: xoay tai cho truoc, chua tien
+        int p = (b > 0 ? 1 : -1) * DI_THEO_XOAY_PCT;
+        l = p; r = -p;
+    } else if (ab >= DI_THEO_LECH_NHO) {   // lech vua: tien va re, banh phia be giam dan den 0
+        int trong = (int)(base * (DI_THEO_LECH_LON - ab) / (DI_THEO_LECH_LON - DI_THEO_LECH_NHO));
+        if (b > 0) r = trong; else l = trong;
+    }
     g_theo_dang = true;
     datToc(0, A_LA_BANH_TRAI ? l : r);
     datToc(1, A_LA_BANH_TRAI ? r : l);
