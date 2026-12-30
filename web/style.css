@@ -132,3 +132,4 @@ html,body,button,.btn{touch-action:manipulation}
 @media(max-width:560px){.toan-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 #rpad .joy{width:min(280px,72vw)}
+a.btn{display:inline-block;text-decoration:none;text-align:center}

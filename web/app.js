@@ -42,6 +42,7 @@ document.addEventListener("click",function(e){var a=e.target.closest&&e.target.c
 addEventListener("hashchange",show);show();
 if(LIVE){if($("pinok"))$("pinok").onclick=tryPin;if($("pinin"))$("pinin").onkeydown=function(e){if(e.key==="Enter")tryPin()};
  api("/api/status").then(function(j){if(j.pin&&!j.auth)askPin();else toast("Đã nối Rubi · bản "+j.ver)}).catch(function(){toast("Chưa nối được Rubi")})}
+["khoUp","khoDel"].forEach(function(i){var a=$(i);if(a)a.href=BASE+"kho.html"});   // the store page lives next to this script (a page opened from rubi.local has no copy)
 $("burger").onclick=function(){document.body.classList.toggle("open")};$("scrim").onclick=function(){document.body.classList.remove("open")};
 $("stop2").onclick=function(){stopAll();mdOff();$("drv").textContent="Đứng yên";toast("Đã gửi lệnh dừng"+M)};
 $("estop").onclick=function(){stopAll();mdOff();$("drv").textContent="Đứng yên";toast("Đã gửi lệnh dừng"+M)};
