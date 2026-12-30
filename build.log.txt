@@ -1,0 +1,32 @@
+watch run 39 sha accab646f8f46a4f91cd66823f0c16c39b4b783c
+Config file written to: /home/runner/.arduino15/arduino-cli.yaml
+Downloading index: package_index.tar.bz2 0 B / 113.77 KiB    0.00%Downloading index: package_index.tar.bz2 downloaded
+Downloading index: package_esp32_index.json 0 B / 720.12 KiB    0.00%Downloading index: package_esp32_index.json downloaded
+Platform esp32:esp32@3.0.7 already installed
+Downloading GFX Library for Arduino@1.4.9...
+GFX Library for Arduino@1.4.9 GFX Library for Arduino@1.4.9 already downloaded
+Installing GFX Library for Arduino@1.4.9...
+Installed GFX Library for Arduino@1.4.9
+Downloading NimBLE-Arduino@1.4.3...
+NimBLE-Arduino@1.4.3 NimBLE-Arduino@1.4.3 already downloaded
+Installing NimBLE-Arduino@1.4.3...
+Installed NimBLE-Arduino@1.4.3
+Downloading JPEGDEC@1.8.5...
+JPEGDEC@1.8.5 JPEGDEC@1.8.5 already downloaded
+Installing JPEGDEC@1.8.5...
+Installed JPEGDEC@1.8.5
+Downloading bb_spi_lcd@2.9.10...
+bb_spi_lcd@2.9.10 bb_spi_lcd@2.9.10 already downloaded
+Installing bb_spi_lcd@2.9.10...
+Installed bb_spi_lcd@2.9.10
+Sketch uses 1776954 bytes (90%) of program storage space. Maximum is 1966080 bytes.
+Global variables use 65940 bytes (20%) of dynamic memory, leaving 261740 bytes for local variables. Maximum is 327680 bytes.
+total 42716
+drwxr-xr-x  2 runner runner     4096 Dec 30 15:01 .
+drwxr-xr-x 20 runner runner     4096 Dec 30 15:01 ..
+-rw-r--r--  1 runner runner  1822944 Dec 30 15:01 rubi_watch.ino.bin
+-rw-r--r--  1 runner runner    18688 Dec 30 15:01 rubi_watch.ino.bootloader.bin
+-rwxr-xr-x  1 runner runner 21831720 Dec 30 15:01 rubi_watch.ino.elf
+-rw-r--r--  1 runner runner 15851508 Dec 30 15:01 rubi_watch.ino.map
+-rw-r--r--  1 runner runner  4194304 Dec 30 15:01 rubi_watch.ino.merged.bin
+-rw-r--r--  1 runner runner     3072 Dec 30 15:01 rubi_watch.ino.partitions.bin
