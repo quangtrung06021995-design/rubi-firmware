@@ -57,6 +57,8 @@ jobs:
         run: |
           mkdir -p /tmp/otapub && cd /tmp/otapub && rm -rf .git
           cp "$GITHUB_WORKSPACE/camera/build/rubi_cam.bin" camera.bin
+          # full image (bootloader + partitions + app) for the first USB flash of a new board, at offset 0x0
+          cp "$GITHUB_WORKSPACE/camera/build/merged-binary.bin" camera_full.bin
           printf '{"version":"%s","url":"https://raw.githubusercontent.com/%s/ota-cam/camera.bin"}\n' "$CAM_VERSION" "${{ github.repository }}" > manifest.json
           cat manifest.json; ls -la
           git init -q && git checkout -q -b ota-cam
