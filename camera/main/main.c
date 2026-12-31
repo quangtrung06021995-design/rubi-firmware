@@ -522,6 +522,8 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
         esp_wifi_connect();
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        wifi_event_sta_disconnected_t *d = (wifi_event_sta_disconnected_t *)data;
+        ESP_LOGW(TAG, "Wi-Fi lost (reason %d)", d ? d->reason : -1);
         xEventGroupClearBits(g_wifi_events, WIFI_GOT_IP);
         vTaskDelay(pdMS_TO_TICKS(1000));
         esp_wifi_connect();
@@ -529,6 +531,24 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         ip_event_got_ip_t *e = (ip_event_got_ip_t *)data;
         ESP_LOGI(TAG, "Got IP " IPSTR, IP2STR(&e->ip_info.ip));
         xEventGroupSetBits(g_wifi_events, WIFI_GOT_IP);
+    }
+}
+
+// If the Wi-Fi stays down for 60 s the camera restarts itself, so it never stays offline until someone power-cycles it.
+static void wifi_watchdog_task(void *arg) {
+    int down = 0;
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(5000));
+        bool up = (xEventGroupGetBits(g_wifi_events) & WIFI_GOT_IP) != 0;
+        if (up || g_updating) {
+            down = 0;
+            continue;
+        }
+        down += 5;
+        if (down >= 60) {
+            ESP_LOGE(TAG, "Wi-Fi down for 60 s: restarting");
+            esp_restart();
+        }
     }
 }
 
@@ -566,6 +586,8 @@ static void wifi_start_sta(void) {
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta));
     ESP_ERROR_CHECK(esp_wifi_start());
     esp_wifi_set_ps(WIFI_PS_NONE);  // smoother video
+    esp_wifi_set_max_tx_power(80);  // full transmit power (20 dBm): the camera sits inside the robot's head, weak signal drops it
+    esp_wifi_set_protocol(WIFI_IF_STA, WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N);
     esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);  // 20 MHz channel: more stable than 40 MHz next to other networks
 }
 
@@ -901,6 +923,7 @@ void app_main(void) {
     start_servers(false);
     ESP_LOGI(TAG, "Open http://rubi-cam.local/?k=<your key>");
 
+    xTaskCreate(wifi_watchdog_task, "wifiwd", 2560, NULL, 2, NULL);
     xTaskCreate(ota_task, "ota", 8192, NULL, 4, NULL);
     xTaskCreate(report_task, "report", 4096, NULL, 3, NULL);
     xTaskCreate(relay_task, "relay", 6144, NULL, 3, NULL);
