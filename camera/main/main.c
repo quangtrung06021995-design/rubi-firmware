@@ -285,15 +285,15 @@ static esp_err_t index_get(httpd_req_t *req) {
     httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host));
     char *colon = strchr(host, ':');
     if (colon) *colon = 0;
-    char *page = malloc(3000);
+    char *page = malloc(3400);
     if (!page) return ESP_FAIL;
-    snprintf(page, 3000,
+    snprintf(page, 3400,
              "<!doctype html><html><head><meta charset=utf-8>"
              "<meta name=viewport content='width=device-width,initial-scale=1'><title>Rubi Cam</title>"
              "<style>body{margin:0;background:#111;color:#eee;font-family:sans-serif;text-align:center}"
-             "img{width:100%%;max-width:720px}a{color:#8cf}</style></head><body>"
+             "img{width:100%%;max-width:720px}a{color:#8cf}.w{position:relative;width:100%%;max-width:480px;margin:0 auto;aspect-ratio:296/400;overflow:hidden}.w img{position:absolute;left:50%%;top:50%%;width:135.14%%;max-width:none;transform:translate(-50%%,-50%%) rotate(-90deg)}</style></head><body>"
              "<h3>Rubi Cam %s</h3>"
-             "<img src='http://%s:81/stream?k=%s' alt='video'>"
+             "<div class=w><img src='http://%s:81/stream?k=%s' alt='video'></div>"
              "<p><a href='/snap?k=%s'>Chup anh</a> &middot; <a href='/status?k=%s'>Trang thai</a></p>"
              "<p>Camera: %s</p>"
              "<hr><p>Xem tu xa (ngoai Wi-Fi nha): <b>%s</b></p>"
@@ -308,6 +308,14 @@ static esp_err_t index_get(httpd_req_t *req) {
     return r;
 }
 
+// The camera is mounted turned by 90 degrees: tell viewers/phones to show snapshots rotated 90 deg counter-clockwise
+// (EXIF Orientation = 8). SOI + APP1(Exif) is sent first, then the rest of the JPEG after its own SOI.
+static const uint8_t EXIF_ROT90[] = {
+    0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x22, 'E', 'x', 'i', 'f', 0, 0,
+    'M', 'M', 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08,
+    0x00, 0x01, 0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x08, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00};
+
 static esp_err_t snap_get(httpd_req_t *req) {
     if (!key_ok(req)) return deny(req);
     if (!g_cam_ok || g_updating) {
@@ -320,7 +328,14 @@ static esp_err_t snap_get(httpd_req_t *req) {
         return ESP_OK;
     }
     httpd_resp_set_type(req, "image/jpeg");
-    esp_err_t r = httpd_resp_send(req, (const char *)fb->buf, fb->len);
+    esp_err_t r;
+    if (fb->len > 4 && fb->buf[0] == 0xFF && fb->buf[1] == 0xD8) {
+        r = httpd_resp_send_chunk(req, (const char *)EXIF_ROT90, sizeof(EXIF_ROT90));
+        if (r == ESP_OK) r = httpd_resp_send_chunk(req, (const char *)fb->buf + 2, fb->len - 2);
+        if (r == ESP_OK) r = httpd_resp_send_chunk(req, NULL, 0);
+    } else {
+        r = httpd_resp_send(req, (const char *)fb->buf, fb->len);
+    }
     esp_camera_fb_return(fb);
     return r;
 }
