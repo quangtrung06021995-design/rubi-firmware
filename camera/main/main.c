@@ -227,7 +227,7 @@ static const char SETUP_HTML[] =
     "<form method=post action=/save>"
     "Ten Wi-Fi nha<input name=ssid required maxlength=32>"
     "Mat khau Wi-Fi<input name=pass maxlength=64>"
-    "Khoa xem camera (it nhat 6 ky tu, chi chu va so)<input name=key required minlength=6 maxlength=32>"
+    "Khoa xem camera (it nhat 6 ky tu, chi chu va so)<input name=key required minlength=6 maxlength=32 autocapitalize=off autocorrect=off spellcheck=false>"
     "<button>Luu va khoi dong lai</button></form></body></html>";
 
 static esp_err_t setup_get(httpd_req_t *req) {
@@ -298,7 +298,7 @@ static esp_err_t index_get(httpd_req_t *req) {
              "<p>Camera: %s</p>"
              "<hr><p>Xem tu xa (ngoai Wi-Fi nha): <b>%s</b></p>"
              "<form method=get action=/relay><input type=hidden name=k value='%s'>"
-             "<input name=rk placeholder='Khoa tu xa 10-40 chu/so (de trong = tat)' maxlength=40 size=34>"
+             "<input name=rk autocapitalize=off autocorrect=off autocomplete=off spellcheck=false placeholder='Khoa tu xa 10-40 chu/so (de trong = tat)' maxlength=40 size=34>"
              " <button>Luu</button></form></body></html>",
              version(), host, g_key, g_key, g_key, g_cam_ok ? "OK" : "LOI - kiem tra day camera",
              g_rkey[0] ? (g_rconn ? "dang bat, da noi may chu" : "dang bat, chua noi may chu") : "dang tat", g_key);
