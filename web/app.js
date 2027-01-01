@@ -37,7 +37,7 @@ function mdSync(){var b=mdBtn();if(b&&ST&&ST.nn!=null)b.classList.toggle("on",!!
 function show(){var h=(location.hash||"#trang-chu").slice(1);if(views.indexOf(h)<0)h="trang-chu";
  views.forEach(function(v){$("v-"+v).classList.toggle("on",v===h)});
  document.querySelectorAll(".drawer a").forEach(function(a){a.classList.toggle("on",a.dataset.v===h)});
- $("title").textContent=names[h];document.body.dataset.v=h;document.body.classList.remove("open");window.scrollTo(0,0);if(window.__rubiRemote)window.__rubiRemote(h==="xem-tu-xa")}
+ $("title").textContent=names[h];document.body.dataset.v=h;document.body.classList.remove("open");window.scrollTo(0,0);if(window.__rubiRemote)window.__rubiRemote(h==="xem-tu-xa"||h==="dieu-khien",h==="dieu-khien")}
 document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("#sactest");if(t){if(!LIVE)return toast("Mở từ http://rubi.local để thử");api("/api/sactest").then(function(j){toast(j&&j.ok?"3 đèn ngực sẽ hiện vạch pin 12 giây":"Không gửi được lệnh")}).catch(function(){toast("Không gọi được Rubi")});return}});
 document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest('a[href^="#"]');if(a){e.preventDefault();location.hash=a.getAttribute("href")}});
 addEventListener("hashchange",show);show();
@@ -166,7 +166,7 @@ function render(){
  if(hp){var mv2=ok?(+s.bat_mv||0):0,pp=mv2>2000?Math.max(0,Math.min(100,Math.round((mv2-6000)/24))):null;hp.textContent=pp==null?"—":pp+"%"+(ok&&s.sac?" ⚡":"");if(hb)hb.style.width=(pp||0)+"%";if(hw)hw.textContent=ok&&s.rssi!=null?s.rssi+" dBm":"—";if(stt)stt.textContent=!s?"Chưa kết nối với Rubi":"Sẵn sàng chơi cùng bé";var ht=$("hoctoan"),tq=ok&&s.toan;if(ht){if(tq&&(tq.s>0||tq.l>0)){ht.hidden=false;ht.textContent="📘 Học toán: "+(tq.l>0?"hôm nay "+tq.l+" lượt, đúng "+tq.d+"/"+tq.c+" câu · ":"hôm nay chưa học · ")+tq.s+" sao"+(tq.k>=2?" · "+tq.k+" ngày liền":"")}else ht.hidden=true}var ts=$("toan-st");if(ts&&tq&&(tq.s>0||tq.l>0))ts.textContent="⭐ "+tq.s+" sao · "+(tq.l>0?"hôm nay "+tq.l+" lượt, đúng "+tq.d+"/"+tq.c+" câu":"hôm nay chưa học")+(tq.k>=2?" · "+tq.k+" ngày liền":"")}}
 function conn(){var c=$("conn"),n=$("demonote");
  if(c)c.innerHTML='<b></b>'+(ST?"Đã nối Rubi":"Chưa kết nối với Rubi");
- if(n)n.textContent="Đã nối Rubi thật: Điều khiển lái xe, Tình trạng và Cập nhật. Thẻ nhớ hiện số thật. Các mục còn lại (đèn, trò chơi, camera) vẫn là mẫu."}
+ if(n)n.textContent="Đã nối Rubi thật: Điều khiển lái xe, Tình trạng và Cập nhật. Thẻ nhớ hiện số thật. Camera xem thật qua khóa xem từ xa (nhập một lần ở mục Xem Rubi). Các mục còn lại (đèn, trò chơi) vẫn là mẫu."}
 /* Phiên bản camera: DevKit chỉ biết nếu camera tìm được rubi.local trong mạng nhà; nếu không, đọc từ máy chủ trung gian (camera tự báo ở đó) */
 var CVR="",RHOST="",CVAT=0;
 function relayCv(){if(!LIVE||(ST&&ST.cv)){CVR="";return Promise.resolve()}
@@ -361,7 +361,15 @@ function begin(){applyRot();$("rkeybox").hidden=true;$("rscreen").parentNode.hid
 function ask(){stop();$("rdrive").hidden=true;$("rscreen").parentNode.hidden=true;$("rkeybox").hidden=false;$("rkey").value="";}
 // Mở từ http://rubi.local: gửi khóa cho DevKit để bo màn hình Rubi tự nối ra máy chủ (cần cho nói chuyện từ xa)
 function pushKey(){if(!LIVE||!key)return;api("/api/rkey?set="+encodeURIComponent(key)).then(function(j){if(j&&j.ok)toast("Đã gửi khóa cho Rubi")}).catch(function(){})}
-window.__rubiRemote=function(on){active=on;if(!on){stop();return}linkSync();setTimeout(applyRot,50);key=lod("rubi_rkey");if(key){pushKey();begin()}else ask()};
+var homeP=null,homeN=null;
+function mount(ctl){var s=$("rscreen"),slot=$("cslot");if(!slot)return;
+ if(ctl){if(!homeP){homeP=s.parentNode;homeN=s.nextSibling}if(s.parentNode!==slot)slot.appendChild(s);$("screen").hidden=true;slot.hidden=false}
+ else{if(homeP&&s.parentNode!==homeP)homeP.insertBefore(s,homeN);$("screen").hidden=false;slot.hidden=true}}
+window.__rubiRemote=function(on,ctl){active=on;if(!on){mount(false);stop();return}
+ mount(!!ctl);linkSync();setTimeout(applyRot,50);key=lod("rubi_rkey");
+ if(key){if(!ctl)pushKey();begin()}
+ else if(ctl){stop();$("rscreen").parentNode.hidden=false;applyRot();say("Chưa có khóa xem từ xa.\nVào mục Xem Rubi, nhập khóa một lần, rồi quay lại đây.");st("Chưa có khóa",false)}
+ else ask()};
 $("rdon").onclick=function(){if(drvOn)endDrive();else{drvOn=true;uiDrive();toast("Giữ nút mũi tên để Rubi đi, thả ra là dừng")}};
 (function(){var joy=$("rjoy"),k=$("rknob"),id=null,ux=0,uy=0;
  function set(x,y){ux=x;uy=y;var R=joy.clientWidth/2-k.clientWidth/2,m=Math.hypot(x,y);if(m>1){x/=m;y/=m;m=1}
@@ -397,6 +405,10 @@ $("rsnap").onclick=function(){var im=$("rimg");if(!im.src||im.style.display==="n
 // tiết kiệm dữ liệu và pin camera: ẩn trang thì ngắt, quay lại thì nối
 document.addEventListener("visibilitychange",function(){if(!active||!key)return;if(document.hidden)stop();else{retry=0;begin()}});
 addEventListener("pagehide",function(){stop()});
+$("snap").onclick=function(){$("rsnap").onclick()};
+$("full").onclick=function(){$("rfull").onclick()};
+$("camoff").onclick=function(){$("rpause").onclick.call($("rpause"));this.textContent=paused?"Bật camera":"Tắt camera"};
 if((location.hash||"")==="#xem-tu-xa")window.__rubiRemote(true);
+if((location.hash||"")==="#dieu-khien")window.__rubiRemote(true,true);
 })();
 })();
