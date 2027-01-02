@@ -211,7 +211,8 @@ function loadNhac(){var c=document.querySelector("#v-bai-hat .card");if(!c)retur
  api("/api/nhac").then(function(j){
   if(j&&j.err==="pin")return;
   var l=(j&&j.list)||[],k=JSON.stringify(l)+(j&&j.co);if(k===nhKey)return;nhKey=k;
-  if(!l.length){c.innerHTML='<h2>Bài hát</h2>'+note(j&&j.co?"Thẻ nhớ của Rubi chưa có bài hát nào.":"Chưa nhận được danh sách từ bo màn hình. Bo gửi mỗi 20 giây khi đang rảnh, đợi một chút rồi thử lại.")}
+  if(!l.length){c.innerHTML='<h2>Bài hát</h2>'+note(j&&j.co?"Thẻ nhớ của Rubi chưa có bài hát nào.":"Chưa nhận được danh sách từ bo màn hình. Bo gửi mỗi 20 giây khi đang rảnh, đợi một chút rồi thử lại.")+'<p class="hint" id="nhdg"></p>';
+   if(!(j&&j.co))api("/api/status").then(function(t){var e=$("nhdg");if(!e||!t||t.l2n==null)return;e.textContent="Chẩn đoán: bo màn hình đã gửi "+t.l2n+" dòng"+(t.l2a>=0?" (dòng cuối cách đây "+t.l2a+" giây)":"")+"; danh sách bài hát nhận "+t.nyc+" lần"+(t.nya>=0?" (lần cuối cách đây "+t.nya+" giây)":"")+"."}).catch(function(){})}
   else c.innerHTML='<h2>Bài hát ('+l.length+')</h2><div class="list">'+l.map(function(b){return '<div class="item"><div class="t">'+esc(b.t)+'</div><button class="btn" data-c="p'+b.i+'">▶ Phát</button></div>'}).join("")+'</div><button class="btn" data-c="huy" style="margin-top:10px;background:#d64545">■ Dừng nhạc</button>'+note("Nhạc phát trên loa Rubi. Muốn dừng, bấm Dừng nhạc hoặc chạm màn hình Rubi.");
  }).catch(function(){})}
 addEventListener("hashchange",function(){if((location.hash||"").slice(1)==="bai-hat")loadNhac()});

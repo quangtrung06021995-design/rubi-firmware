@@ -564,6 +564,8 @@ bool g_ty_co = false;
 String g_nh_ten[MAX_NHAC];
 int g_nh_n = 0, g_nh_dang = 0;
 bool g_nh_co = false;
+uint32_t g_nh_yc = 0, g_nh_yc_at = 0;   // chan doan: so lan nhan "YC" (danh sach bai hat) va luc nhan cuoi
+uint32_t g_l2_dem = 0, g_l2_at = 0;     // chan doan: so dong nhan duoc tu bo man hinh (UART2) va luc nhan cuoi
 // Dung luong the nho (bo man hinh gui: "S<tong_kb>\t<con_trong_kb>\t<nhac_kb>\t<nhac_n>\t<truyen_kb>\t<truyen_n>\t<hoc_kb>\t<hoc_n>")
 uint32_t g_sd[8];
 uint32_t g_sd_at = 0;
@@ -1308,7 +1310,9 @@ void webStatus() {
                ((g_c3_at != 0 && millis() - g_c3_at < 120000) ? String(",\"c3v\":\"") + g_c3_v + "\"" : String("")) +
                ",\"l\":" + String(A_LA_BANH_TRAI ? g_cmd[0] : g_cmd[1]) +
                ",\"r\":" + String(A_LA_BANH_TRAI ? g_cmd[1] : g_cmd[0]) +
-               ",\"fault\":" + String((g_fault[0] || g_fault[1]) ? "true" : "false") + "}";
+               ",\"fault\":" + String((g_fault[0] || g_fault[1]) ? "true" : "false") +
+               ",\"nyc\":" + String(g_nh_yc) + ",\"nya\":" + String(g_nh_yc_at ? (int)((millis() - g_nh_yc_at) / 1000) : -1) +
+               ",\"l2n\":" + String(g_l2_dem) + ",\"l2a\":" + String(g_l2_at ? (int)((millis() - g_l2_at) / 1000) : -1) + "}";
     webJson(j);
 }
 
@@ -2155,7 +2159,7 @@ void loop() {
                 else { if (++sai >= 5) { sai = 0; khoa_den = millis() + 30000; } Serial2.println("P0"); }
             }
             else if (line2.length() >= 3 && line2[0] == 'T' && line2[1] == 'C') { g_ty_dang = 0; g_ty_n = 0; g_ty_co = true; }   // bat dau danh sach moi
-            else if (line2.length() >= 3 && line2[0] == 'Y' && line2[1] == 'C') { g_nh_dang = 0; g_nh_n = 0; g_nh_co = true; }
+            else if (line2.length() >= 3 && line2[0] == 'Y' && line2[1] == 'C') { g_nh_dang = 0; g_nh_n = 0; g_nh_co = true; g_nh_yc++; g_nh_yc_at = millis() | 1; }
             else if (line2.length() > 3 && line2[0] == 'Y') {
                 int k = line2.indexOf('\t');
                 if (k > 1 && g_nh_dang < MAX_NHAC) { g_nh_ten[g_nh_dang] = line2.substring(k + 1); g_nh_dang++; g_nh_n = g_nh_dang; }
@@ -2189,6 +2193,7 @@ void loop() {
                     if (k > 0) wifiMangMoi(r.substring(0, k), r.substring(k + 1), true);
                 } else xuLyLenh(line2);
             }
+            if (line2.length()) { g_l2_dem++; g_l2_at = millis() | 1; }
             line2 = "";
         }
         else if (line2.length() < 120) line2 += ch;
