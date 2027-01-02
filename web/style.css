@@ -133,3 +133,13 @@ html,body,button,.btn{touch-action:manipulation}
 
 #rpad .joy{width:min(280px,72vw)}
 a.btn{display:inline-block;text-decoration:none;text-align:center}
+
+/* Trang Điều khiển trên điện thoại: khung video gọn và dính ở đầu trang, cần lái nhỏ lại để xem video và lái cùng lúc, không phải kéo xuống */
+@media(max-width:760px){
+ #v-dieu-khien .card.vid{position:sticky;top:calc(env(safe-area-inset-top,0px) + 62px);z-index:10;padding:8px}
+ #v-dieu-khien .screen{width:min(100%,calc(28svh*1.333))}
+ #v-dieu-khien #rscreen.v{width:min(100%,calc(32svh*.75))}
+ #v-dieu-khien .vbtns{margin-top:6px}
+ #v-dieu-khien .vbtns .btn{padding:6px 4px;font-size:12px}
+ #v-dieu-khien .pilot .joy{width:min(200px,26svh,44vw)}
+}
